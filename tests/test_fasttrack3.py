@@ -125,7 +125,7 @@ with sync_playwright() as p:
     more = [('bez polja ' + k, variant(lambda x, k=k: x['data'].pop(k))) for k in ('ft_checkins', 'ft_history', 'ft_journal', 'ft_state')] + [
         ('bez verzije', variant(lambda x: x.pop('version'))), ('nemoguća visina', variant(lambda x: x['data']['ft_profile'].update(height=1))),
         ('negativno trajanje', variant(hist(durationMs=-5))), ('trajanje se ne slaže', variant(hist(durationMs=1))),
-        ('budući početak', variant(lambda x: x['data']['ft_state'].update(startTime=iso(-50))))]
+        ('budući početak', variant(lambda x: x['data']['ft_state'].update(startTime=iso(-50)))), ('početak 3 minute u budućnosti', variant(lambda x: x['data']['ft_state'].update(startTime=iso(-0.05))))]
     for name, body in (*more, ('oštećena', json.dumps(bad)), ('tuđa', '{"a":1}'), ('nije JSON', 'x')):
         g.set_input_files('#restore-file', {'name': 'x.json', 'mimeType': 'application/json', 'buffer': body.encode()}); g.wait_for_timeout(100)
         ok(f'kopija odbijena: {name}', not opened(g, 'restore-modal') and snap() == before)
@@ -140,6 +140,35 @@ with sync_playwright() as p:
     g.evaluate("""()=>{Storage.prototype.setItem=window._s;const u={};for(const k of ['ft_profile','ft_state','ft_checkins','ft_done','ft_history','ft_notif','ft_lphase','ft_badges','ft_struggles','ft_journal'])u[k]=localStorage.getItem(k);
         localStorage.setItem('ft_restore_undo',JSON.stringify(u));localStorage.removeItem('ft_history');localStorage.setItem('ft_profile','{}')}""")
     g.reload(); g.wait_for_timeout(500); ok('prekinuto vraćanje se poništava pri pokretanju', snap() == small)
+    # B9: upis trajno ne uspijeva, više pokušaja zaredom, pa oporavak
+    orig = snap(); FAIL = "()=>{window._s??=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k==='ft_history'||k==='ft_journal')throw new DOMException('x','QuotaExceededError');return _s.call(this,k,v)}}"
+    g.add_init_script('if(sessionStorage.kvar)(' + FAIL + ')()'); g.evaluate("()=>sessionStorage.kvar=1"); g.evaluate(FAIL)
+    other = variant(lambda x: x['data'].update(ft_history=None, ft_journal=[{'fastId': 'a', 'day': 1, 'datetime': iso(1), 'mood': 1, 'note': 'novo'}]))
+    undo = lambda: json.loads(get(g, 'ft_restore_undo')['ft_history'])
+    tab(g, 'data'); g.set_input_files('#restore-file', {'name': 'x.json', 'mimeType': 'application/json', 'buffer': other.encode()}); g.wait_for_timeout(100); clk(g, '#btn-confirm-restore'); g.wait_for_timeout(100)
+    ok('neuspio oporavak zaustavlja aplikaciju', g.is_visible('#recovery') and g.locator('.screen, .overlay').count() == 0 and undo() == orig['ft_history'])
+    for i in range(2): g.click('#btn-recover'); g.wait_for_timeout(100)
+    ok('ponovni pokušaji ne diraju izvorne podatke', undo() == orig['ft_history'] and 'sačuvani' in toast(g))
+    g.reload(); g.wait_for_timeout(400); ok('nakon ponovnog otvaranja ne pokreće se nad djelomičnim stanjem', g.is_visible('#recovery') and undo() == orig['ft_history'])
+    e = g.evaluate("async t=>{const m=await import('./app/backup.js?v=3.3.0');try{m.applyBackup(m.parseBackup(t));return 'prošlo'}catch(e){return e.message}}", other)
+    ok('novo vraćanje odbijeno dok oporavak nije gotov', 'nije dovršeno' in e and undo() == orig['ft_history'], e)
+    with g.expect_download() as dl: g.click('#btn-recovery-save')
+    dl.value.save_as(f); ok('prijašnji podaci mogu se spremiti u datoteku', json.load(open(f, encoding='utf-8'))['data']['ft_history'] == orig['ft_history'])
+    g.evaluate("()=>{delete sessionStorage.kvar;Storage.prototype.setItem=_s}"); g.click('#btn-recover'); g.wait_for_timeout(700)
+    ok('oporavak vraća sve kad prostor postoji', snap() == orig and g.evaluate("localStorage.getItem('ft_restore_undo')") is None and g.is_visible('#main-app'))
+
+    # B5: sat pomaknut unatrag tijekom posta, i staro negativno trajanje
+    d = state(10); d['ft_state']['startTime'] = iso(-0.05); d['ft_journal'] = [{'fastId': d['ft_state']['startTime'], 'day': 1, 'datetime': iso(0), 'mood': 1, 'note': 'n'}]
+    g = page(d); ok('brojač nije negativan', '-' not in g.inner_text('.timer-row')); g.click('#btn-end-fast'); g.wait_for_timeout(350); g.click('#btn-confirm-end'); g.wait_for_timeout(100); h = get(g, 'ft_history')[-1]
+    ok('završetak uz pomaknut sat valjan', get(g, 'ft_state') is None and h['durationMs'] == 0 and h['startTime'] == h['endTime'] and get(g, 'ft_journal')[0]['fastId'] == h['startTime'], h)
+    RT = "async()=>{const m=await import('./app/backup.js?v=3.3.0');return m.createBackup().restorable}"
+    g.wait_for_timeout(50); ok('kopija nakon toga je obnovljiva', g.evaluate(RT))
+    neg = dict(OLD, endTime=iso(501), durationMs=-3600000); g = page({'ft_profile': P, 'ft_done': neg, 'ft_history': [neg]}); ok('staro negativno trajanje popravljeno uz sačuvan izvornik', g.evaluate(RT) and get(g, 'ft_history')[0]['original']['durationMs'] == -3600000)
+
+    # zbroj bez mjerenja
+    A = dict(OLD, finalWeight=None, finalFat=None); g = page({'ft_profile': P, 'ft_done': A, 'ft_history': [A]}); tab(g, 'report'); t = g.inner_text('#report-content'); ok('bez mjerenja nema zbroja 0,00', '0.00 kg' not in t)
+    g = page({'ft_profile': P, 'ft_done': A, 'ft_history': [OLD, dict(A, id=2)]}); tab(g, 'report'); ok('djelomičan zbroj navodi pokrivenost', '(1 od 2)' in g.inner_text('#report-content'))
+
     g = page({'ft_profile': dict(P, height=1)}); clk(g, '#btn-start-fast'); ok('nemoguća visina blokira početak', start(wt='40') is None)
 
     # 6. bez interneta, a tuđi spremnici na istoj domeni ostaju
@@ -170,6 +199,24 @@ with sync_playwright() as p:
         g.click('#btn-end-fast'); g.wait_for_timeout(350); ok('gumbi rade nakon nadogradnje', opened(g, 'end-modal'))
         c.set_offline(True); g.reload(); g.wait_for_timeout(700); ok('bez interneta nakon nadogradnje', g.inner_text('#app-ver') == 'v3.3.0' and g.is_visible('#btn-end-fast'))
         r = g.evaluate("fetch('js/main.js?v=3.2').then(()=>'posluženo',()=>'odbijeno')"); ok('stara oznaka ne dobiva novi kod iz spremnika', r == 'odbijeno', r)
+
+        # B8: preglednik ima spremljen dio modula v3.2.0, a jedan (ili sve osim main.js) dobije s mreže
+        OLDDIR = os.path.join(site, 'staro', 'fasttrack3'); mods = sorted(os.listdir(os.path.join(OLDDIR, 'js')))
+        class Mix(H):
+            fresh = None # None: sve staro
+            def translate_path(self, path):
+                name, _, q = path.partition('?'); rel = name.split('/fasttrack/fasttrack3/')[-1]
+                old = Mix.fresh is None or (q in ('v=3.2', 'v=3.0') and rel.startswith('js/') and os.path.basename(rel) not in Mix.fresh)
+                return os.path.join(OLDDIR if old else os.path.join(ROOT, 'fasttrack3'), rel or 'index.html')
+        srv3 = http.server.ThreadingHTTPServer(('localhost', 0), Mix); threading.Thread(target=srv3.serve_forever, daemon=True).start()
+        U3 = f'http://localhost:{srv3.server_port}/fasttrack/fasttrack3/'
+        for name, fresh in [(m, {m}) for m in mods] + [('sve osim main.js', set(mods) - {'main.js'})]:
+            Mix.fresh = None; c = b.new_context(viewport={'width': 390, 'height': 844}); g = c.new_page(); e2 = []; g.on('pageerror', lambda e: e2.append(str(e)))
+            g.goto(U3); g.evaluate("d=>{for(const k in d)localStorage.setItem(k,JSON.stringify(d[k]))}", state(30)); g.evaluate('navigator.serviceWorker.ready.then(()=>1)'); g.wait_for_timeout(300); g.reload(); g.wait_for_timeout(300)
+            st = {k: get(g, k) for k in ('ft_profile', 'ft_state', 'ft_checkins', 'ft_history')}; n = []; g.on('load', lambda _: n.append(1)); Mix.fresh = fresh; g.reload()
+            try: g.wait_for_function("document.getElementById('app-ver')?.textContent==='v3.3.0'", timeout=15000); done = True
+            except Exception: done = False
+            g.wait_for_timeout(300); ok('djelomično spremljena v3.2.0, novo: ' + name, done and len(n) == 2 and not e2 and all(get(g, k) == v for k, v in st.items()) and g.is_visible('#btn-end-fast'), (done, len(n), e2)); c.close()
     ok('nema grešaka u konzoli', not errs, errs)
     b.close()
 print('\nPALO:' if fails else '\nSVE PROLAZI', fails or ''); sys.exit(bool(fails))

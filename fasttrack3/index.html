@@ -384,10 +384,10 @@
 
 <!-- ── Cancel button wiring (in HTML for clarity) ─────────────────
      All cancel buttons close their parent overlay via JS below    -->
-<script type="module" src="js/main.js?v=3.3.0"></script>
+<script type="module" src="app/main.js?v=3.3.0"></script>
 <script type="module">
   // Cancel / close buttons — wired here to keep main.js clean
-  import { closeModal } from './js/ui.js?v=3.3.0';
+  import { closeModal } from './app/ui.js?v=3.3.0';
   [
     ['btn-profile-cancel',       'profile-modal'],
     ['btn-cancel-start',         'start-modal'],

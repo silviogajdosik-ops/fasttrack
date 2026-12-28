@@ -28,6 +28,7 @@ async function activateNew() {
 }
 
 function notice(text, button) {
+  document.getElementById('update-notice')?.remove();
   document.querySelectorAll('.screen').forEach(s => { s.style.display = 'none'; });
   const el = document.createElement('div');
   el.id = 'update-notice';
@@ -42,6 +43,25 @@ function notice(text, button) {
   document.body.appendChild(el);
 }
 
+/** Preuzima novu verziju i jednom osvježava stranicu. Vraća false ako to nije moguće bez petlje. */
+async function refreshOnce(ms) {
+  if (session.get()) return false;
+  if ('serviceWorker' in navigator) await Promise.race([activateNew().catch(() => {}), wait(ms)]);
+  if (!session.set('1')) return false;
+  location.reload();
+  return true;
+}
+
+let upgrading = null;
+/** Zovu je mostovi u js/ kad se učita stara verzija. Namjerno nikad ne završava. */
+export function upgradeFromOld() {
+  upgrading ??= (async () => {
+    notice('Preuzimam novu verziju…');
+    if (!await refreshOnce(15000)) notice('Nova verzija se nije mogla učitati. Provjeri internet pa osvježi. Podaci su sačuvani.', true);
+  })();
+  return new Promise(() => {});
+}
+
 /** true: aplikacija se smije pokrenuti. false: u tijeku je osvježavanje. */
 export async function readyToStart() {
   const same = 'v' + document.documentElement.dataset.version === APP_VERSION;
@@ -49,20 +69,8 @@ export async function readyToStart() {
   const reg = hasSW ? await Promise.race([navigator.serviceWorker.getRegistration().catch(() => null), wait(1500)]) : null;
   if (same && !reg?.waiting) { session.del(); return true; }
 
-  if (session.get()) { // već smo jednom osvježili, bez petlje
-    if (same) return true;
-    notice('Nova verzija se nije mogla učitati. Provjeri internet pa osvježi. Podaci su sačuvani.', true);
-    return false;
-  }
-  if (!same) notice('Preuzimam novu verziju…');
-  if (hasSW) await Promise.race([activateNew().catch(() => {}), wait(same ? 4000 : 15000)]);
-  if (!session.set('1')) { // bez zapisa ne smijemo sami osvježavati
-    if (same) return true;
-    document.getElementById('update-notice')?.remove();
-    notice('Dostupna je nova verzija. Podaci su sačuvani.', true);
-    return false;
-  }
-  location.reload();
+  if (same) return !await refreshOnce(4000); // čeka nova verzija; ako ne uspije, ova je i dalje cjelovita
+  upgradeFromOld();
   return false;
 }
 

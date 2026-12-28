@@ -12,9 +12,9 @@ const UNDO  = 'ft_restore_undo'; // stanje prije vraćanja, postoji samo dok vra
 const read = k => { const v = localStorage.getItem(k); return v === null ? null : JSON.parse(v); };
 
 /** Vraća { text, restorable }. Kopija se odmah provjerava istim pravilima kao pri vraćanju. */
-export function createBackup() {
+export function createBackup(source = read) {
   const data = {};
-  for (const k of KEYS) data[k] = read(k);
+  for (const k of KEYS) data[k] = source(k);
   const text = JSON.stringify({ app: 'fasttrack', format: 1, version: APP_VERSION, exportedAt: new Date().toISOString(), data }, null, 2);
   let restorable = true;
   try { parseBackup(text); } catch { restorable = false; }
@@ -29,7 +29,7 @@ const isDate = v => isStr(v) && !Number.isNaN(Date.parse(v));
 const isId   = v => isNum(v) || isStr(v);
 const orNull = f => v => v === null || v === undefined || f(v);
 const isMark = v => Number.isInteger(v) && v >= 0 && v <= 5;
-const notFuture = v => Date.parse(v) <= Date.now() + 5 * 60000;
+const notFuture = v => Date.parse(v) <= Date.now();
 
 // Datum mjerenja i bilješke smije biti neispravan: starije verzije spremale su i prazan datum.
 // Takav se zapis čuva i prikazuje kao "Nepoznat datum", a ne ulazi u izračune po vremenu.
@@ -64,6 +64,8 @@ export function parseBackup(text) {
   if (!isStr(b.version) || !isDate(b.exportedAt)) throw new Error('Kopija je nepotpuna. Ništa nije promijenjeno.');
   const missing = KEYS.filter(k => !Object.hasOwn(b.data, k));
   if (missing.length || !isObj(b.data[K.PROF])) throw new Error('Kopija je nepotpuna. Ništa nije promijenjeno.');
+  const start = b.data[K.STATE]?.startTime;
+  if (isDate(start) && !notFuture(start)) throw new Error('Početak posta u kopiji je u budućnosti. Provjeri sat uređaja. Ništa nije promijenjeno.');
   const data = {};
   for (const k of KEYS) {
     const v = b.data[k];
@@ -87,22 +89,32 @@ function undo() {
   return true;
 }
 
-/** Zove se pri pokretanju: ako je vraćanje prekinuto na pola, vraća prijašnje stanje. */
+/** Postoji li nedovršeno vraćanje. Dok postoji, aplikacija se ne smije koristiti ni pisati podatke. */
+export const restorePending = () => localStorage.getItem(UNDO) !== null;
+
+/** true ako nema nedovršenog vraćanja ili je prijašnje stanje vraćeno i provjereno. Inače zapis UNDO ostaje netaknut. */
 export function recoverInterruptedRestore() {
-  if (localStorage.getItem(UNDO) === null) return;
-  try { undo(); } catch { /* zapis ostaje pa se pokušava ponovno pri idućem pokretanju */ }
+  if (!restorePending()) return true;
+  try { return undo(); } catch { return false; }
+}
+
+/** Kopija stanja prije vraćanja, za spremanje u datoteku kad oporavak na uređaju ne uspijeva. */
+export function createUndoBackup() {
+  const before = JSON.parse(localStorage.getItem(UNDO));
+  return createBackup(k => before[k] == null ? null : JSON.parse(before[k]));
 }
 
 export function applyBackup(backup) {
+  // Postojeći UNDO jedina je kopija izvornih podataka: nikad se ne prepisuje, prvo se mora potvrđeno oporaviti.
+  if (!recoverInterruptedRestore()) throw new Error('Prijašnje vraćanje nije dovršeno.');
   try { localStorage.setItem(UNDO, JSON.stringify(Object.fromEntries(KEYS.map(k => [k, localStorage.getItem(k)])))); }
-  catch { localStorage.removeItem(UNDO); throw new Error('Nema dovoljno prostora. Ništa nije promijenjeno.'); }
+  catch { throw new Error('Nema dovoljno prostora. Ništa nije promijenjeno.'); }
+  const next = Object.fromEntries(KEYS.map(k => [k, backup.data[k] === null ? null : JSON.stringify(backup.data[k])]));
   try {
-    KEYS.forEach(k => put(k, backup.data[k] === null ? null : JSON.stringify(backup.data[k])));
-    localStorage.removeItem(UNDO);
+    KEYS.forEach(k => put(k, next[k]));
+    if (!KEYS.every(k => localStorage.getItem(k) === next[k])) throw new Error('provjera');
   } catch {
-    let back = false;
-    try { back = undo(); } catch { /* ostaje za iduće pokretanje */ }
-    throw new Error(back ? 'Vraćanje nije uspjelo. Prijašnji podaci su sačuvani.'
-                         : 'Vraćanje nije uspjelo. Zatvori i ponovno otvori aplikaciju da se vrati prijašnje stanje.');
+    throw new Error(recoverInterruptedRestore() ? 'Vraćanje nije uspjelo. Prijašnji podaci su sačuvani.' : 'Vraćanje nije uspjelo.');
   }
+  localStorage.removeItem(UNDO);
 }

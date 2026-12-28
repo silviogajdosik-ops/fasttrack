@@ -1,55 +1,7 @@
-// struggling.js — Struggling Mode modal
-// v3.0.0 — imports: storage, phases, ui
-
-import { K, ls, fastState } from './storage.js?v=3.3.0';
-import { STRUGGLING } from './phases.js?v=3.3.0';
-import { durationWarning } from './safety.js?v=3.3.0';
-import { openModal } from './ui.js?v=3.3.0';
-
-export function openStrugglingModal() {
-  const s1 = document.getElementById('struggling-step1');
-  const s2 = document.getElementById('struggling-step2');
-  if (s1) s1.style.display = '';
-  if (s2) s2.style.display = 'none';
-  const struggles = ls.get(K.STRUGGLES, []);
-  struggles.push({ ts: Date.now(), category: null });
-  ls.set(K.STRUGGLES, struggles);
-  openModal('struggling-modal');
-}
-
-export function selectStrugglingCat(cat) {
-  const data = STRUGGLING[cat];
-  if (!data) return;
-  const item  = data.msgs[Math.floor(Math.random() * data.msgs.length)];
-  const state = fastState();
-  const hrs   = state ? (Date.now() - new Date(state.startTime).getTime()) / 3600000 : 0;
-  const d = Math.floor(hrs / 24), h = Math.floor(hrs % 24);
-  const ts = d > 0 ? `${d}d ${h}h` : `${Math.floor(hrs)}h`;
-
-  const timeEl = document.getElementById('sg-time');
-  if (timeEl) timeEl.innerHTML = `Postiš ${ts}. Prestati možeš kad god želiš, bez razloga.${durationWarning(hrs)}`;
-
-  const msgEl = document.getElementById('sg-msg');
-  if (msgEl) msgEl.textContent = item;
-
-  document.getElementById('struggling-step1').style.display = 'none';
-  document.getElementById('struggling-step2').style.display = '';
-
-  const struggles = ls.get(K.STRUGGLES, []);
-  if (struggles.length) struggles[struggles.length - 1].category = cat;
-  ls.set(K.STRUGGLES, struggles);
-}
-
-export function backToStrugglingStep1() {
-  document.getElementById('struggling-step1').style.display = '';
-  document.getElementById('struggling-step2').style.display = 'none';
-}
-
-// ── Event delegation ───────────────────────────────────────────────
-export function initStrugglingEvents() {
-  document.getElementById('struggling-modal')?.addEventListener('click', e => {
-    const btn = e.target.closest('[data-cat]');
-    if (btn) selectStrugglingCat(btn.dataset.cat);
-    if (e.target.closest('#btn-struggling-back')) backToStrugglingStep1();
-  });
-}
+// Most za v3.2.0. Kod aplikacije je u app/.
+// Preglednik može imati spremljen dio starih modula, a ostatak zatražiti s mreže. Ovdje zato postoje sva
+// stara imena, da povezivanje modula ne padne, a await nikad ne završava, pa se stara verzija ne pokreće.
+// Umjesto toga preuzima se nova verzija i stranica se jednom osvježi.
+import { upgradeFromOld } from '../app/update.js?v=3.3.0';
+export const openStrugglingModal = undefined, selectStrugglingCat = undefined, backToStrugglingStep1 = undefined, initStrugglingEvents = undefined;
+await upgradeFromOld();

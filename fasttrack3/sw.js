@@ -8,9 +8,9 @@ const CACHE_VERSION = CACHE_PREFIX + 'v' + VERSION;
 const CACHE_FILES = [
   './', 'index.html', 'manifest.json',
   ...['css/style.css',
-  'js/main.js', 'js/storage.js', 'js/phases.js', 'js/badges.js', 'js/ui.js', 'js/fasting.js',
-  'js/checkin.js', 'js/journal.js', 'js/struggling.js', 'js/report.js', 'js/notifications.js',
-  'js/gfit.js', 'js/safety.js', 'js/backup.js', 'js/update.js'].map(f => `${f}?v=${VERSION}`),
+  'app/main.js', 'app/storage.js', 'app/phases.js', 'app/badges.js', 'app/ui.js', 'app/fasting.js',
+  'app/checkin.js', 'app/journal.js', 'app/struggling.js', 'app/report.js', 'app/notifications.js',
+  'app/gfit.js', 'app/safety.js', 'app/backup.js', 'app/update.js'].map(f => `${f}?v=${VERSION}`),
 ];
 
 self.addEventListener('install', e => {
