@@ -11,6 +11,12 @@ export function getNotifSettings() { return { ...NOTIF_DEF, ...ls.get(K.NOTIF, {
 export function saveNotifSettings(s) { ls.set(K.NOTIF, s); }
 
 export async function initNotifications() {
+  // Starija verzija drukčije je brojila razdoblja: oznaka ne smije biti ispred stvarnog trajanja, inače bi preskočila upozorenje.
+  const st = fastState();
+  if (st) {
+    const now = getPhase((Date.now() - new Date(st.startTime).getTime()) / 3600000).id;
+    if (ls.get(K.LPHASE, -1) > now) ls.set(K.LPHASE, now);
+  }
   if (!('Notification' in window) || !('serviceWorker' in navigator)) return;
   const s = getNotifSettings();
   if (s.enabled && Notification.permission === 'granted') scheduleCheckinReminder(s.checkinHour);

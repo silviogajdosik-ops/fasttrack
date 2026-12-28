@@ -34,7 +34,7 @@ CLAUDE.md                ← this file, always auto-loaded
 | `ft_state` | `{ startTime, startWeight, startBodyFat, startCheckinId }` — null kad nije aktivan post |
 | `ft_checkins` | `[{ datetime, weight, bodyFat, id, wb:{energy,hunger,clarity} }, ...]` |
 | `ft_done` | Last completed fast (backward compat) |
-| `ft_history` | `[{ id, startTime, endTime, durationMs, startWeight, startBodyFat, finalWeight, finalFat, checkins }, ...]` — SVE završene sesije |
+| `ft_history` | `[{ id, startTime, endTime, durationMs, startWeight, startBodyFat, finalWeight, finalFat, startCheckinId, checkins }, ...]` — SVE završene sesije |
 | `ft_quote` | `{ text, author, ts }` — online quote, cache 6h |
 | `ft_notif` | `{ enabled, checkinHour, milestones }` — notification settings |
 | `ft_lphase` | `number` — last notified phase ID |
@@ -54,7 +54,7 @@ CLAUDE.md                ← this file, always auto-loaded
 | 3 | 48–120h | Dulje od 48 sati (liječnički nadzor) |
 | 4 | 120h+ | Dulje od 5 dana (javi se liječniku) |
 
-**Sigurnost (fasttrack3, od v3.3.0):** pravila su u `js/safety.js`. Bez značaka, odbrojavanja i pohvala iznad 24 h. Bez tvrdnji o obnovi imuniteta ili autofagiji.
+**Sigurnost (fasttrack3, od v3.3.0):** pravila su u `js/safety.js`. Nema nagrada, rekorda ni odbrojavanja za trajanje, broj postova ili gubitak težine. Završetak posta nikad ne traži mjerenje (`finalWeight`/`finalFat` smiju biti null). Bez tvrdnji o obnovi imuniteta ili autofagiji.
 
 ---
 
@@ -118,10 +118,10 @@ Token limit prekida razgovor bez upozorenja. Sljedeća sesija ne zna ništa.
 ### fasttrack3/ (AKTIVNA APP)
 **Grana:** `v2-fasttrack2` (isti branch, subfolder)
 **APP_VERSION:** `v3.3.0`
-**SW cache:** `ft3-v3.3.0`, mijenja se zajedno s APP_VERSION i svim `?v=` oznakama uvoza
+**SW cache:** `ft3-v3.3.0`, mijenja se zajedno s APP_VERSION, `data-version` u index.html i svim `?v=` oznakama. `js/update.js` ne pokreće aplikaciju ako se verzije ne podudaraju
 **Live URL:** `https://silviogajdosik-ops.github.io/fasttrack/fasttrack3/`
 **Test:** `python3 tests/test_fasttrack3.py`
-**Struktura:** 14 ES modula, sw.js, css/style.css, index.html, manifest.json
+**Struktura:** 15 ES modula, sw.js, css/style.css, index.html, manifest.json
 
 ---
 

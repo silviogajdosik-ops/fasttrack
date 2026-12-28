@@ -1,11 +1,12 @@
 // main.js — entry point: imports, init, glue, event listeners
 // v3.1.0
 
-import { APP_VERSION, K, ls, fastState, checkins, doneFast, fastHistory, getProfile, getJournal, saveJournal, earnedBadges, saveEarnedBadges, checkinsBetween, migrateLegacy } from './storage.js?v=3.3.0';
-import { validAge, validWeight, validFat, startBlocker, MIN_AGE, MEASURE_ERR } from './safety.js?v=3.3.0';
-import { createBackup, parseBackup, applyBackup } from './backup.js?v=3.3.0';
+import { APP_VERSION, K, ls, fastState, checkins, doneFast, fastHistory, getProfile, getJournal, saveJournal, checkinsOf, journalOf, fitStart, byTime, migrateLegacy } from './storage.js?v=3.3.0';
+import { validAge, validHeight, validWeight, validFat, startBlocker, STOP_HTML, MIN_AGE, MEASURE_ERR } from './safety.js?v=3.3.0';
+import { readyToStart, registerSW } from './update.js?v=3.3.0';
+import { createBackup, parseBackup, applyBackup, recoverInterruptedRestore } from './backup.js?v=3.3.0';
 import { getPhase } from './phases.js?v=3.3.0';
-import { checkLifetimeBadges, buildBadgeGrid, BADGES } from './badges.js?v=3.3.0';
+import { checkBadges, buildBadgeGrid } from './badges.js?v=3.3.0';
 import { showTab, onTab, openModal, closeModal, onModalOpen, showScreen, updateHeaderName, toast, fmtDate, fmtDurStr, signedLoss, dtLocalStr, moveNavPill, esc, getActiveTab } from './ui.js?v=3.3.0';
 import { renderHome, startTimer, stopTimer } from './fasting.js?v=3.3.0';
 import { initCIForm, renderCIHistory, initCheckinEvents } from './checkin.js?v=3.3.0';
@@ -22,10 +23,13 @@ onTab('report',  () => renderReport());
 onTab('data',    () => renderData());
 
 // ── Bootstrap ──────────────────────────────────────────────────────
-function init() {
+async function init() {
+  if (!await readyToStart()) return;
+  recoverInterruptedRestore();
   migrateLegacy();
   document.getElementById('app-ver').textContent = APP_VERSION;
-  checkLifetimeBadges();
+  checkBadges();
+  document.querySelectorAll('[data-stop]').forEach(el => { el.innerHTML = STOP_HTML; });
 
   // MORA biti prije renderAll(): gumbi na Home spajaju se na događaj ft:home-rendered
   wireEvents();
@@ -98,7 +102,7 @@ function completeSetup() {
   const height = parseFloat(document.getElementById('su-height').value);
   if (!name)                       { toast('⚠️ Enter your name'); return; }
   if (!validAge(age))              { toast(`⚠️ Aplikacija je za osobe od ${MIN_AGE} ili više godina`); return; }
-  if (!height || height < 100 || height > 250) { toast('⚠️ Enter height (100–250 cm)'); return; }
+  if (!validHeight(height)) { toast('⚠️ Enter height (100–250 cm)'); return; }
   ls.set(K.PROF, { name, age, gender, height });
   showScreen('main-app');
   renderAll();
@@ -119,13 +123,15 @@ function saveProfile() {
   const height = parseFloat(document.getElementById('pm-height').value);
   if (!name)                       { toast('⚠️ Enter your name'); return; }
   if (!validAge(age))              { toast(`⚠️ Aplikacija je za osobe od ${MIN_AGE} ili više godina`); return; }
-  if (!height || height < 100 || height > 250) { toast('⚠️ Enter height (100–250 cm)'); return; }
+  if (!validHeight(height)) { toast('⚠️ Enter height (100–250 cm)'); return; }
   ls.set(K.PROF, { name, age, gender, height });
   closeModal('profile-modal');
   renderAll();
   toast('✅ Profile saved!');
 }
 onModalOpen('profile-modal', prefillProfileModal);
+
+const OVERLAP = '⚠️ Početak se preklapa s prošlim postom';
 
 // ── Start fast modal ───────────────────────────────────────────────
 function openStartFastModal() {
@@ -138,6 +144,7 @@ function openStartFastModal() {
     document.getElementById('sm-bf').value = last.bodyFat ?? '';
   }
   document.getElementById('sm-safe').checked = false;
+  document.getElementById('sm-doc').checked = false;
   openModal('start-modal');
 }
 function confirmStartFast() {
@@ -148,15 +155,16 @@ function confirmStartFast() {
   if (!validWeight(wt) || !validFat(bf)) { toast(MEASURE_ERR); return; }
   const blocker = startBlocker(getProfile(), wt);
   if (blocker) { toast('⛔ ' + blocker); return; }
-  if (!document.getElementById('sm-safe').checked) { toast('⚠️ Prvo potvrdi sigurnosnu izjavu'); return; }
-  const startTime = new Date(dtVal);
-  if (startTime > new Date()) { toast("⚠️ Start time can't be in the future"); return; }
+  if (!document.getElementById('sm-safe').checked || !document.getElementById('sm-doc').checked) { toast('⚠️ Prvo potvrdi obje sigurnosne izjave'); return; }
+  const picked = new Date(dtVal), startTime = fitStart(picked);
+  if (picked > new Date()) { toast("⚠️ Start time can't be in the future"); return; }
+  if (!startTime) { toast(OVERLAP); return; }
   const checkinId = Date.now();
   ls.set(K.STATE, { startTime: startTime.toISOString(), startWeight: wt, startBodyFat: bf, startCheckinId: checkinId });
   ls.set(K.LPHASE, -1);
   const cks = checkins();
   cks.push({ datetime: dtVal, weight: wt, bodyFat: bf, id: checkinId });
-  cks.sort((a, b) => new Date(a.datetime) - new Date(b.datetime));
+  cks.sort(byTime);
   ls.set(K.CHKINS, cks);
   closeModal('start-modal');
   renderAll();
@@ -176,33 +184,30 @@ function openEditStartModal() {
 function confirmEditStart() {
   const dtVal = document.getElementById('est-dt').value;
   if (!dtVal) { toast('⚠️ Pick a start time'); return; }
-  const startTime = new Date(dtVal);
-  if (startTime > new Date()) { toast("⚠️ Start time can't be in the future"); return; }
+  const picked = new Date(dtVal), startTime = fitStart(picked);
+  if (picked > new Date()) { toast("⚠️ Start time can't be in the future"); return; }
+  if (!startTime) { toast(OVERLAP); return; }
   const state = fastState();
+  if (!state) return;
   const oldStart = state.startTime, newStart = startTime.toISOString();
   const hrs = (Date.now() - startTime.getTime()) / 3600000;
 
-  // Dnevnik i značke vezani su uz početak posta, pa se sele zajedno s njim.
-  saveJournal(getJournal().map(e => e.fastId !== oldStart ? e : {
+  // Sve bilješke koje sada pripadaju postu, i one koje je stara verzija odvojila, trajno se vežu uz novi početak.
+  const own = new Set(journalOf(state).map(e => JSON.stringify(e)));
+  saveJournal(getJournal().map(e => !own.has(JSON.stringify(e)) ? e : {
     ...e, fastId: newStart,
-    day: Math.max(1, Math.floor((new Date(e.datetime) - startTime) / 86400000) + 1),
+    day: Math.max(1, Math.floor((new Date(e.datetime) - startTime) / 86400000) + 1) || 1,
   }));
-  const seen = new Set();
-  saveEarnedBadges(earnedBadges().flatMap(b => {
-    if (b.fastStart !== oldStart && b.fastStart !== newStart) return [b];
-    const def = BADGES.find(x => x.id === b.id);
-    if (seen.has(b.id) || (def && hrs < def.h)) return [];
-    seen.add(b.id);
-    return [{ ...b, fastStart: newStart }];
-  }));
-  // Početno mjerenje prati početak posta. Stariji postovi nemaju startCheckinId.
-  const oldLocal = dtLocalStr(new Date(oldStart));
+  // Početno mjerenje prati početak posta. Bez oznake se pomiče samo ako je jedino moguće.
   const cks = checkins();
-  const first = cks.find(c => state.startCheckinId ? c.id === state.startCheckinId
-    : c.datetime === oldLocal && c.weight === state.startWeight);
+  const same = state.startCheckinId != null
+    ? cks.filter(c => c.id === state.startCheckinId)
+    : cks.filter(c => c.datetime === dtLocalStr(new Date(oldStart)) && c.weight === state.startWeight && c.bodyFat === state.startBodyFat);
+  const first = same.length === 1 ? same[0] : null;
   if (first) {
     first.datetime = dtVal;
-    cks.sort((a, b) => new Date(a.datetime) - new Date(b.datetime));
+    state.startCheckinId = first.id;
+    cks.sort(byTime);
     ls.set(K.CHKINS, cks);
   }
   ls.set(K.LPHASE, getPhase(hrs).id);
@@ -215,36 +220,35 @@ function confirmEditStart() {
 
 // ── End fast ───────────────────────────────────────────────────────
 function openEndFastModal() {
-  const cks = checkins();
-  if (cks.length) {
-    document.getElementById('em-wt').value = cks[cks.length - 1].weight || '';
-    document.getElementById('em-bf').value = cks[cks.length - 1].bodyFat || '';
-  }
+  document.getElementById('em-wt').value = '';
+  document.getElementById('em-bf').value = '';
   openModal('end-modal');
 }
 function confirmEndFast() {
   const wt = parseFloat(document.getElementById('em-wt').value);
   const bf = parseFloat(document.getElementById('em-bf').value);
-  if (!validWeight(wt) || !validFat(bf)) { toast(MEASURE_ERR); return; }
   const state   = fastState();
+  if (!state) return;
+  // Završetak nikad ne ovisi o mjerenju. Prazno ili nemoguće mjerenje sprema se kao nepoznato.
+  const skipped = (document.getElementById('em-wt').value !== '' && !validWeight(wt)) || (document.getElementById('em-bf').value !== '' && !validFat(bf));
   const endTime = new Date();
   const durationMs = endTime - new Date(state.startTime);
   const fastRecord = {
     id: Date.now(),
     startTime: state.startTime, endTime: endTime.toISOString(), durationMs,
     startWeight: state.startWeight, startBodyFat: state.startBodyFat,
-    finalWeight: wt, finalFat: bf,
-    checkins: checkinsBetween(checkins(), state.startTime, endTime),
+    finalWeight: validWeight(wt) ? wt : null, finalFat: validFat(bf) ? bf : null,
+    startCheckinId: state.startCheckinId ?? null,
+    checkins: checkinsOf(checkins(), { ...state, endTime: endTime.toISOString() }),
   };
   ls.set(K.DONE, fastRecord);
   const h = fastHistory(); h.push(fastRecord); ls.set(K.HISTORY, h);
-  checkLifetimeBadges();
   ls.del(K.STATE);
   stopTimer();
   closeModal('end-modal');
   renderAll();
   showTab('report');
-  toast('✅ Post je završen. Izvještaj je spreman.');
+  toast(skipped ? '✅ Post je završen. Neispravno mjerenje nije spremljeno.' : '✅ Post je završen.');
 }
 
 // ── Export CSV ────────────────────────────────────────────────────
@@ -263,8 +267,8 @@ function exportCSV() {
     allFasts.forEach((fd, fi) => {
       csv += `\n[FAST #${fi + 1}]\n`;
       csv += `Start,${fd.startTime}\nEnd,${fd.endTime}\nDuration,${fmtDurStr(fd.durationMs)}\n`;
-      csv += `Start Weight,${fd.startWeight} kg\nFinal Weight,${fd.finalWeight} kg\n`;
-      csv += `Weight Lost,${(fd.startWeight - fd.finalWeight).toFixed(2)} kg\n`;
+      csv += `Start Weight,${fd.startWeight} kg\nFinal Weight,${fd.finalWeight == null ? '' : fd.finalWeight + ' kg'}\n`;
+      if (fd.finalWeight != null) csv += `Weight Lost,${(fd.startWeight - fd.finalWeight).toFixed(2)} kg\n`;
     });
   }
   if (state) {
@@ -280,12 +284,13 @@ function exportCSV() {
 
 // ── Sigurnosna kopija ──────────────────────────────────────────────
 function exportBackup() {
+  const { text, restorable } = createBackup();
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(createBackup(), null, 2)], { type: 'application/json' }));
+  a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
   a.download = `fasttrack-kopija_${dtLocalStr(new Date()).slice(0, 16).replace(':', '-')}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-  toast('💾 Sigurnosna kopija je spremljena');
+  toast(restorable ? '💾 Sigurnosna kopija je spremljena' : '⚠️ Podaci su spremljeni, ali se zbog neispravnog zapisa kopija ne može vratiti');
 }
 let pendingBackup = null;
 async function chooseBackup(e) {
@@ -329,9 +334,9 @@ function openShareModal() {
 }
 function buildActiveFastSnap(state) {
   const ms  = Date.now() - new Date(state.startTime).getTime();
-  const cks = checkinsBetween(checkins(), state.startTime);
+  const cks = checkinsOf(checkins(), state);
   const lat = cks.length ? cks[cks.length - 1] : null;
-  return { durationMs: ms, isActive: true, startWeight: state.startWeight, finalWeight: lat?.weight || state.startWeight, startBodyFat: state.startBodyFat, finalFat: lat?.bodyFat || state.startBodyFat, checkins: cks };
+  return { durationMs: ms, isActive: true, startWeight: state.startWeight, finalWeight: lat?.weight ?? null, startBodyFat: state.startBodyFat, finalFat: lat?.bodyFat ?? null, checkins: cks };
 }
 function drawInfographic(d) {
   const canvas = document.getElementById('share-canvas');
@@ -346,12 +351,12 @@ function drawInfographic(d) {
   ctx.font = 'bold 120px system-ui,sans-serif'; ctx.fillStyle = '#eeeeff';
   ctx.fillText(fmtDurStr(d.durationMs), S/2, 240);
   ctx.font = '28px system-ui,sans-serif'; ctx.fillStyle = '#9999bb';
-  ctx.fillText(d.isActive ? 'AND STILL GOING' : 'TOTAL TIME FASTED', S/2, 285);
+  ctx.fillText(d.isActive ? 'POST U TIJEKU' : 'TRAJANJE POSTA', S/2, 285);
   ctx.strokeStyle='rgba(255,255,255,0.08)'; ctx.lineWidth=1;
   ctx.beginPath(); ctx.moveTo(80,320); ctx.lineTo(S-80,320); ctx.stroke();
   [{ label:'START', val:d.startWeight.toFixed(1)+' kg', color:'#9999bb' },
-   { label:'END',   val:d.finalWeight.toFixed(1)+' kg',  color:'#00d4ff' },
-   { label:'CHANGE', val:signedLoss(d.startWeight, d.finalWeight)+' kg', color:d.finalWeight > d.startWeight ? '#ff7043' : '#00e676' }
+   { label:'END',   val:d.finalWeight == null ? '—' : d.finalWeight.toFixed(1)+' kg',  color:'#00d4ff' },
+   { label:'CHANGE', val:d.finalWeight == null ? '—' : signedLoss(d.startWeight, d.finalWeight)+' kg', color:d.finalWeight > d.startWeight ? '#ff7043' : '#00e676' }
   ].forEach((s,i) => {
     const cx = S/3*i + S/6;
     ctx.font = 'bold 48px system-ui,sans-serif'; ctx.fillStyle = s.color; ctx.textAlign = 'center';
@@ -381,12 +386,6 @@ async function nativeShare() {
     const file = new File([blob], 'fasttrack.png', { type: 'image/png' });
     await navigator.share({ title: 'FastTrack', text: 'My fasting journey', files: [file] });
   } catch (e) { if (e.name !== 'AbortError') toast('⚠️ Share not supported'); }
-}
-
-// ── Service Worker ────────────────────────────────────────────────
-function registerSW() {
-  if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 
 // ── Swipe navigation ──────────────────────────────────────────────

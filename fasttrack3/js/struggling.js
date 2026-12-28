@@ -27,7 +27,7 @@ export function selectStrugglingCat(cat) {
   const ts = d > 0 ? `${d}d ${h}h` : `${Math.floor(hrs)}h`;
 
   const timeEl = document.getElementById('sg-time');
-  if (timeEl) timeEl.innerHTML = `Postiš ${ts}. Prestati možeš kad god želiš.${durationWarning(hrs)}`;
+  if (timeEl) timeEl.innerHTML = `Postiš ${ts}. Prestati možeš kad god želiš, bez razloga.${durationWarning(hrs)}`;
 
   const msgEl = document.getElementById('sg-msg');
   if (msgEl) msgEl.textContent = item;

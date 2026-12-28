@@ -10,11 +10,11 @@ export const PHASES = [
   { id:1, h0:12,  h1:24,       color:'#00d4ff', icon:'💧', range:'12 – 24h',  name:'Prijelaz na masti',
     bullets:['Zalihe glikogena u jetri se smanjuju','Udio masti u potrošnji energije raste','Vrijeme prijelaza razlikuje se od osobe do osobe'],
     desc:'Tijelo sve više koristi masti.',
-    title:'Tijelo sve više koristi masti', body:'Glad, umor i razdražljivost mogu se pojaviti. Ako ti nije dobro, završi post.' },
+    title:'Tijelo sve više koristi masti', body:'Glad, umor i razdražljivost mogu se pojaviti. Ako ti nije dobro, završi post odmah.' },
   { id:2, h0:24,  h1:48,       color:'#ffb340', icon:'⚠️', range:'24 – 48h',  name:'Dulje od 24 sata',
     bullets:['Dulji post donosi veći rizik od slabosti i gubitka tekućine i minerala','Izgubljena težina velikim je dijelom voda'],
     desc:'Dulji post samo u dogovoru s liječnikom.',
-    title:'Razmisli o završetku', body:'Dulje nije nužno bolje. Dulji post ima smisla samo u dogovoru s liječnikom.' },
+    title:'Vrijeme je za završetak', body:'Dulje nije bolje, a može biti opasno. Nastavi samo ako ti je liječnik odobrio dulji post.' },
   { id:3, h0:48,  h1:120,      color:'#ff7043', icon:'⚠️', range:'48 – 120h', name:'Dulje od 48 sati',
     bullets:['Ne nastavljaj bez liječničkog nadzora','Gubi se i mišićna masa, ne samo mast'],
     desc:'Ne nastavljaj bez liječničkog nadzora.',
@@ -25,21 +25,14 @@ export const PHASES = [
     title:'Javi se liječniku danas', body:'Nakon više od 5 dana bez hrane i povratak hrani traži stručni nadzor.' },
 ];
 
+// Nijedna poruka ne savjetuje čekanje ili odvraćanje pažnje kod slabosti ili drugih simptoma.
 export const STRUGGLING = {
-  hunger:{ msgs:[
-    'Glad često dolazi u valovima. Popij vodu i odmori se. Ako ne prolazi ili ti nije dobro, slobodno jedi.',
-    'Glad je normalan signal. Ne moraš je pobijediti. Završiti post sada sasvim je u redu.' ]},
-  cravings:{ msgs:[
-    'Želja za određenom hranom često prođe kad promijeniš prostor ili se nečim zabaviš. Ako ne prođe, slobodno jedi.' ]},
-  energy:{ msgs:[
-    'Sjedni ili lezi i popij vodu. Ne vozi i ne vježbaj dok si slab. Ako slabost ne prolazi, završi post.' ]},
-  boredom:{ msgs:[
-    'Prošetaj, nazovi nekoga ili se pozabavi nečim rukama. Ako si zapravo gladan, slobodno jedi.' ]},
-  social:{ msgs:[
-    'Obrok s drugima vrijedi više od brojke na satu. Možeš završiti post i jesti s njima.',
-    'Ako se netko brine zbog tvog posta, saslušaj ga. Drugi ponekad prije primijete da ti nije dobro.' ]},
-  quit:{ msgs:[
-    'Završi post kad god želiš. To nije neuspjeh i ne trebaš razlog.' ]},
+  hunger:{ msgs:['Glad je normalan signal i ne moraš je pobijediti. Slobodno završi post i jedi.'] },
+  cravings:{ msgs:['Želja za hranom nije slabost. Ako ti se jede, slobodno završi post.'] },
+  energy:{ msgs:['Slabost je znak da završiš post. Sjedni i ne vozi. Ako se ne oporaviš brzo, javi se liječniku.'] },
+  boredom:{ msgs:['Ako ti je samo dosadno, prošetaj ili nazovi nekoga. Ako si gladan ili ti nije dobro, završi post.'] },
+  social:{ msgs:['Obrok s drugima vrijedi više od brojke na satu. Ako se netko brine zbog tvog posta, saslušaj ga.'] },
+  quit:{ msgs:['Završi post kad god želiš. To nije neuspjeh i ne trebaš razlog.'] },
 };
 
 export function getPhase(hrs) {

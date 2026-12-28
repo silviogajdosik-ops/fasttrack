@@ -1,7 +1,7 @@
 // journal.js — fast journal (mood + notes per day)
 // v3.0.0 — imports: storage, ui
 
-import { fastState, getJournal, saveJournal, journalBetween } from './storage.js?v=3.3.0';
+import { fastState, getJournal, saveJournal, journalOf } from './storage.js?v=3.3.0';
 import { toast, fmtDate, esc } from './ui.js?v=3.3.0';
 
 let jMoodSel = 0;
@@ -56,7 +56,7 @@ export function renderJournal() {
   const el = document.getElementById('journal-history');
   if (!el) return;
   const state  = fastState();
-  const all    = state ? journalBetween(getJournal(), state.startTime) : getJournal();
+  const all    = state ? journalOf(state) : getJournal();
   const entries = [...all].reverse();
   const MOODS = ['', '😫', '😕', '😐', '🙂', '🌟'];
   const MLBL  = ['', 'Rough', 'Meh', 'Okay', 'Good', 'Great'];

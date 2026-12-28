@@ -1,10 +1,11 @@
 // checkin.js — check-in form, inline validation, CRUD, wellbeing
 // v3.0.0 — imports: storage, ui
 
-import { K, ls, checkins, fastState } from './storage.js?v=3.3.0';
+import { K, ls, checkins, byTime } from './storage.js?v=3.3.0';
+import { checkBadges } from './badges.js?v=3.3.0';
 import { toast, fmtDate, dtLocalStr, esc } from './ui.js?v=3.3.0';
 
-import { validWeight, validFat, MEASURE_ERR } from './safety.js?v=3.3.0';
+import { validWeight, validFat, validDate, MEASURE_ERR } from './safety.js?v=3.3.0';
 
 // ── Wellbeing state ────────────────────────────────────────────────
 const wbState = { energy: 0, hunger: 0, clarity: 0 };
@@ -45,6 +46,7 @@ function setFieldError(inputId, errId, msg) {
 
 function validateCheckin() {
   let ok = true;
+  if (!validDate(document.getElementById('ci-dt')?.value)) { toast('⚠️ Upiši datum i vrijeme'); ok = false; }
   const wt = document.getElementById('ci-wt');
   if (!validWeight(parseFloat(wt?.value))) {
     setFieldError('ci-wt', 'ci-wt-err', 'Težina mora biti 30–350 kg');
@@ -75,12 +77,13 @@ export function saveCheckin() {
   };
   const cks = checkins();
   cks.push({ datetime: dt, weight: wt, bodyFat: bf, id: Date.now(), wb });
-  cks.sort((a, b) => new Date(a.datetime) - new Date(b.datetime));
+  cks.sort(byTime);
   ls.set(K.CHKINS, cks);
   document.getElementById('ci-wt').value = '';
   document.getElementById('ci-bf').value = '';
   renderCIHistory();
   toast('✅ Check-in saved!');
+  checkBadges();
   document.dispatchEvent(new CustomEvent('ft:checkin-saved'));
 }
 
@@ -157,7 +160,7 @@ export function saveEditCheckin() {
   const bfRaw = document.getElementById('ci-edit-bf')?.value;
   const bf    = bfRaw !== '' ? parseFloat(bfRaw) : null;
 
-  if (!dt || !validWeight(wt) || (bf !== null && !validFat(bf))) {
+  if (!validDate(dt) || !validWeight(wt) || (bf !== null && !validFat(bf))) {
     setFieldError('ci-edit-wt', 'ci-edit-wt-err', MEASURE_ERR);
     return;
   }
@@ -166,11 +169,11 @@ export function saveEditCheckin() {
   let cks = checkins();
   if (id) {
     cks = cks.map(c => String(c.id) === String(id) ? { ...c, datetime: dt, weight: wt, bodyFat: bf } : c);
-    cks.sort((a, b) => new Date(a.datetime) - new Date(b.datetime));
+    cks.sort(byTime);
     toast('✅ Entry updated');
   } else {
     cks.push({ datetime: dt, weight: wt, bodyFat: bf, id: Date.now(), src: 'manual' });
-    cks.sort((a, b) => new Date(a.datetime) - new Date(b.datetime));
+    cks.sort(byTime);
     toast('✅ Entry added');
   }
   ls.set(K.CHKINS, cks);

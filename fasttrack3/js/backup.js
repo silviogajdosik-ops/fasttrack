@@ -1,45 +1,58 @@
 // backup.js — potpuna sigurnosna kopija (JSON) i vraćanje
-// Google Fit pristup i spremljeni citat namjerno ne ulaze u kopiju.
+// Kopija uvijek sadrži SVA polja; prazno polje je null. Polje koje nedostaje znači nepotpunu kopiju.
+// Google Fit pristup namjerno ne ulazi u kopiju.
 
 import { K, APP_VERSION } from './storage.js?v=3.3.0';
+import { validHeight } from './safety.js?v=3.3.0';
 
-const KEYS = [K.PROF, K.STATE, K.CHKINS, K.DONE, K.HISTORY, K.NOTIF, K.LPHASE, K.BADGES, K.STRUGGLES, K.JOURNAL];
+const KEYS  = [K.PROF, K.STATE, K.CHKINS, K.DONE, K.HISTORY, K.NOTIF, K.LPHASE, K.BADGES, K.STRUGGLES, K.JOURNAL];
 const LISTS = [K.CHKINS, K.HISTORY, K.BADGES, K.STRUGGLES, K.JOURNAL];
+const UNDO  = 'ft_restore_undo'; // stanje prije vraćanja, postoji samo dok vraćanje traje
 
 const read = k => { const v = localStorage.getItem(k); return v === null ? null : JSON.parse(v); };
 
+/** Vraća { text, restorable }. Kopija se odmah provjerava istim pravilima kao pri vraćanju. */
 export function createBackup() {
   const data = {};
-  for (const k of KEYS) { const v = read(k); if (v !== null) data[k] = v; }
-  return { app: 'fasttrack', format: 1, version: APP_VERSION, exportedAt: new Date().toISOString(), data };
+  for (const k of KEYS) data[k] = read(k);
+  const text = JSON.stringify({ app: 'fasttrack', format: 1, version: APP_VERSION, exportedAt: new Date().toISOString(), data }, null, 2);
+  let restorable = true;
+  try { parseBackup(text); } catch { restorable = false; }
+  return { text, restorable };
 }
 
 // ── Provjera sadržaja ──────────────────────────────────────────────
 const isObj  = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const isNum  = v => typeof v === 'number' && Number.isFinite(v);
-const isDate = v => typeof v === 'string' && !Number.isNaN(Date.parse(v));
-const isId   = v => isNum(v) || typeof v === 'string';
+const isStr  = v => typeof v === 'string';
+const isDate = v => isStr(v) && !Number.isNaN(Date.parse(v));
+const isId   = v => isNum(v) || isStr(v);
 const orNull = f => v => v === null || v === undefined || f(v);
 const isMark = v => Number.isInteger(v) && v >= 0 && v <= 5;
+const notFuture = v => Date.parse(v) <= Date.now() + 5 * 60000;
 
-const okCheckin = c => isObj(c) && isDate(c.datetime) && isNum(c.weight) && orNull(isNum)(c.bodyFat) && orNull(isId)(c.id)
+// Datum mjerenja i bilješke smije biti neispravan: starije verzije spremale su i prazan datum.
+// Takav se zapis čuva i prikazuje kao "Nepoznat datum", a ne ulazi u izračune po vremenu.
+const okCheckin = c => isObj(c) && isStr(c.datetime) && isNum(c.weight) && orNull(isNum)(c.bodyFat) && orNull(isId)(c.id)
   && orNull(w => isObj(w) && ['energy', 'hunger', 'clarity'].every(f => orNull(isMark)(w[f])))(c.wb);
-const okFast = f => isObj(f) && isDate(f.startTime) && isDate(f.endTime) && isNum(f.durationMs)
-  && ['startWeight', 'startBodyFat', 'finalWeight', 'finalFat'].every(k => isNum(f[k]))
-  && orNull(isId)(f.id) && orNull(a => Array.isArray(a) && a.every(okCheckin))(f.checkins);
+const okFast = f => isObj(f) && isDate(f.startTime) && isDate(f.endTime) && notFuture(f.endTime)
+  && isNum(f.durationMs) && f.durationMs >= 0
+  && Math.abs(Date.parse(f.endTime) - Date.parse(f.startTime) - f.durationMs) < 60000
+  && isNum(f.startWeight) && isNum(f.startBodyFat) && orNull(isNum)(f.finalWeight) && orNull(isNum)(f.finalFat)
+  && orNull(isId)(f.id) && orNull(isId)(f.startCheckinId)
+  && orNull(a => Array.isArray(a) && a.every(okCheckin))(f.checkins);
 
 const CHECKS = {
-  [K.PROF]:      p => isObj(p) && typeof p.name === 'string' && isNum(p.age) && isNum(p.height) && typeof p.gender === 'string',
-  [K.STATE]:     s => isObj(s) && isDate(s.startTime) && isNum(s.startWeight) && isNum(s.startBodyFat),
+  [K.PROF]:      p => isObj(p) && isStr(p.name) && isNum(p.age) && p.age >= 1 && p.age <= 120 && validHeight(p.height) && isStr(p.gender),
+  [K.STATE]:     s => isObj(s) && isDate(s.startTime) && notFuture(s.startTime) && isNum(s.startWeight) && isNum(s.startBodyFat) && orNull(isId)(s.startCheckinId),
   [K.CHKINS]:    okCheckin,
   [K.DONE]:      okFast,
   [K.HISTORY]:   okFast,
   [K.NOTIF]:     n => isObj(n) && orNull(h => Number.isInteger(h) && h >= 0 && h <= 23)(n.checkinHour),
   [K.LPHASE]:    isNum,
-  [K.BADGES]:    b => isObj(b) && typeof b.id === 'string' && typeof b.fastStart === 'string',
+  [K.BADGES]:    b => isObj(b) && isStr(b.id) && isStr(b.fastStart),
   [K.STRUGGLES]: s => isObj(s) && isNum(s.ts),
-  [K.JOURNAL]:   j => isObj(j) && typeof j.fastId === 'string' && isNum(j.day) && isDate(j.datetime)
-                     && orNull(isMark)(j.mood) && orNull(n => typeof n === 'string')(j.note),
+  [K.JOURNAL]:   j => isObj(j) && isStr(j.fastId) && isNum(j.day) && isStr(j.datetime) && orNull(isMark)(j.mood) && orNull(isStr)(j.note),
 };
 
 /** Vraća provjerenu kopiju ili baca grešku s razumljivom porukom. */
@@ -48,28 +61,48 @@ export function parseBackup(text) {
   try { b = JSON.parse(text); } catch { throw new Error('Datoteka nije ispravna sigurnosna kopija.'); }
   if (!isObj(b) || b.app !== 'fasttrack' || !isObj(b.data)) throw new Error('Ovo nije FastTrack sigurnosna kopija.');
   if (b.format !== 1) throw new Error('Kopija je iz novije verzije aplikacije.');
-  if (!isObj(b.data[K.PROF])) throw new Error('U kopiji nedostaje profil.');
+  if (!isStr(b.version) || !isDate(b.exportedAt)) throw new Error('Kopija je nepotpuna. Ništa nije promijenjeno.');
+  const missing = KEYS.filter(k => !Object.hasOwn(b.data, k));
+  if (missing.length || !isObj(b.data[K.PROF])) throw new Error('Kopija je nepotpuna. Ništa nije promijenjeno.');
   const data = {};
   for (const k of KEYS) {
     const v = b.data[k];
-    if (v === undefined || v === null) continue;
-    const ok = LISTS.includes(k) ? Array.isArray(v) && v.every(CHECKS[k]) : CHECKS[k](v);
-    if (!ok) throw new Error(`Kopija je oštećena (${k}). Ništa nije promijenjeno.`);
+    if (v !== null && !(LISTS.includes(k) ? Array.isArray(v) && v.every(CHECKS[k]) : CHECKS[k](v)))
+      throw new Error(`Kopija je oštećena (${k}). Ništa nije promijenjeno.`);
     data[k] = v;
   }
   return { ...b, data };
 }
 
-/** Zamjenjuje podatke. Ako upis ne uspije, vraća stanje od prije. */
+// ── Zamjena podataka ───────────────────────────────────────────────
+const put = (k, raw) => raw === null ? localStorage.removeItem(k) : localStorage.setItem(k, raw);
+
+/** Vraća stanje zapisano prije vraćanja. true samo ako je svako polje provjereno jednako. */
+function undo() {
+  const before = JSON.parse(localStorage.getItem(UNDO));
+  KEYS.forEach(k => { if (localStorage.getItem(k) !== before[k]) localStorage.removeItem(k); });
+  KEYS.forEach(k => { if (localStorage.getItem(k) !== before[k]) put(k, before[k]); });
+  if (!KEYS.every(k => localStorage.getItem(k) === before[k])) return false;
+  localStorage.removeItem(UNDO);
+  return true;
+}
+
+/** Zove se pri pokretanju: ako je vraćanje prekinuto na pola, vraća prijašnje stanje. */
+export function recoverInterruptedRestore() {
+  if (localStorage.getItem(UNDO) === null) return;
+  try { undo(); } catch { /* zapis ostaje pa se pokušava ponovno pri idućem pokretanju */ }
+}
+
 export function applyBackup(backup) {
-  const before = KEYS.map(k => [k, localStorage.getItem(k)]);
-  const put = (k, v) => v === null || v === undefined ? localStorage.removeItem(k) : localStorage.setItem(k, v);
+  try { localStorage.setItem(UNDO, JSON.stringify(Object.fromEntries(KEYS.map(k => [k, localStorage.getItem(k)])))); }
+  catch { localStorage.removeItem(UNDO); throw new Error('Nema dovoljno prostora. Ništa nije promijenjeno.'); }
   try {
-    KEYS.forEach(k => localStorage.removeItem(k));
-    KEYS.forEach(k => put(k, k in backup.data ? JSON.stringify(backup.data[k]) : null));
-  } catch (e) {
-    KEYS.forEach(k => localStorage.removeItem(k));
-    before.forEach(([k, v]) => put(k, v));
-    throw new Error('Vraćanje nije uspjelo. Prijašnji podaci su sačuvani.');
+    KEYS.forEach(k => put(k, backup.data[k] === null ? null : JSON.stringify(backup.data[k])));
+    localStorage.removeItem(UNDO);
+  } catch {
+    let back = false;
+    try { back = undo(); } catch { /* ostaje za iduće pokretanje */ }
+    throw new Error(back ? 'Vraćanje nije uspjelo. Prijašnji podaci su sačuvani.'
+                         : 'Vraćanje nije uspjelo. Zatvori i ponovno otvori aplikaciju da se vrati prijašnje stanje.');
   }
 }

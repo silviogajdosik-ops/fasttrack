@@ -112,6 +112,7 @@ export function dtLocalStr(date) {
 export function fmtDate(str, withTime = false) {
   try {
     const d = new Date(str);
+    if (Number.isNaN(d.getTime())) return 'Nepoznat datum';
     if (withTime) return (
       d.toLocaleDateString('en-US', { month:'short', day:'numeric' }) + ' ' +
       d.toLocaleTimeString('en-US', { hour:'2-digit', minute:'2-digit' })

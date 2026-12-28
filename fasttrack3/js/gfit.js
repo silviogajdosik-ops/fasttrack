@@ -1,7 +1,7 @@
 // gfit.js — Google Fit integration (port from v2)
 // v3.0.0 — imports: storage, ui
 
-import { K, ls, checkins, getGFitCfg, saveGFitCfg, isGFitConnected } from './storage.js?v=3.3.0';
+import { K, ls, checkins, byTime, getGFitCfg, saveGFitCfg, isGFitConnected } from './storage.js?v=3.3.0';
 import { toast, esc } from './ui.js?v=3.3.0';
 
 export function loadGISScript(cb) {
@@ -105,7 +105,7 @@ function importGFitBuckets(buckets) {
     n++;
   }
   if (toAdd.length) {
-    const merged = [...existing, ...toAdd].sort((a, b) => new Date(a.datetime) - new Date(b.datetime));
+    const merged = [...existing, ...toAdd].sort(byTime);
     ls.set(K.CHKINS, merged);
   }
   return n;

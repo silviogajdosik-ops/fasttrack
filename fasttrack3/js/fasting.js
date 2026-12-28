@@ -1,53 +1,11 @@
-// fasting.js — timer, tick, active/idle screen builders, quote fetch
-// v3.1.0 — imports: storage, phases, badges, ui
+// fasting.js — timer, tick, active/idle screen builders
 
-import { K, ls, fastState, checkins, doneFast, earnedBadges, fastHistory } from './storage.js?v=3.3.0';
+import { fastState, checkins, doneFast, fastHistory } from './storage.js?v=3.3.0';
 import { PHASES, getPhase, phaseProgress } from './phases.js?v=3.3.0';
-import { checkBadges, buildBadgeRack } from './badges.js?v=3.3.0';
 import { STOP_HTML, durationWarning } from './safety.js?v=3.3.0';
 import { fmtDate, fmtDurStr, esc } from './ui.js?v=3.3.0';
 
 let timerID = null;
-
-// ── Online quote ───────────────────────────────────────────────────
-async function fetchQuote() {
-  const cached = ls.get(K.QUOTE);
-  if (cached && (Date.now() - cached.ts) < 3600000 * 6) return cached;
-  const urls = [
-    'https://api.quotable.io/random?tags=inspirational|wisdom|motivation&maxLength=160',
-    'https://zenquotes.io/api/random',
-  ];
-  for (const url of urls) {
-    try {
-      const ctrl = new AbortController();
-      const tid  = setTimeout(() => ctrl.abort(), 4000);
-      const r    = await fetch(url, { signal: ctrl.signal });
-      clearTimeout(tid);
-      if (!r.ok) continue;
-      const d = await r.json();
-      let q;
-      if (Array.isArray(d)) { q = { text: d[0].q, author: d[0].a, ts: Date.now() }; }
-      else                   { q = { text: d.content, author: d.author, ts: Date.now() }; }
-      if (q.text) { ls.set(K.QUOTE, q); return q; }
-    } catch {}
-  }
-  return cached || null;
-}
-
-async function fetchAndInjectQuote() {
-  const qb = document.getElementById('quote-block');
-  if (!qb) return;
-  qb.innerHTML = `<div class="quote-block"><div class="quote-loading">✨ Loading today's quote…</div></div>`;
-  const q = await fetchQuote();
-  if (q && qb) {
-    qb.innerHTML = `<div class="quote-block">
-      <div class="quote-text">"${esc(q.text)}"</div>
-      <div class="quote-author">— ${esc(q.author)}</div>
-    </div>`;
-  } else if (qb) {
-    qb.innerHTML = '';
-  }
-}
 
 // ── Timer ──────────────────────────────────────────────────────────
 export function startTimer() {
@@ -94,20 +52,8 @@ export function tick() {
     ring.style.stroke = phase.color;
   }
 
-  const pctEl = document.getElementById('phase-pct');
-  if (pctEl) pctEl.textContent = Math.round(prog * 100) + '%';
-
   const nmv = document.getElementById('next-milestone-val');
-  if (nmv) {
-    if (phase.id >= 1) { // odbrojava se samo do 12 h, ne prema duljem postu
-      nmv.textContent = phase.range;
-    } else {
-      const nextP = PHASES[phase.id + 1];
-      const remH  = phase.h1 - hrs;
-      const rh = Math.floor(remH), rm = Math.floor((remH - rh) * 60);
-      nmv.textContent = 'Next: ' + (nextP ? nextP.name : '—') + ' in ' + rh + 'h ' + rm + 'm';
-    }
-  }
+  if (nmv) nmv.textContent = phase.range; // bez odbrojavanja
 
   const pdName = document.getElementById('phase-detail-name');
   if (pdName) pdName.textContent = phase.icon + ' ' + phase.name;
@@ -126,7 +72,6 @@ export function tick() {
 
   // Dispatch for notifications module to listen
   document.dispatchEvent(new CustomEvent('ft:tick', { detail: { hrs } }));
-  checkBadges(hrs);
 }
 
 // ── Timeline ───────────────────────────────────────────────────────
@@ -198,10 +143,6 @@ export function buildIdleScreen(profile) {
   }
 
   const name       = p ? p.name : 'there';
-  const totalBadges = new Set(earnedBadges().map(b => b.id)).size;
-  const badgeNote  = totalBadges > 0
-    ? `<p style="text-align:center;color:var(--gold);font-size:.8rem;margin-bottom:10px">🏅 ${totalBadges}/2 badges earned</p>`
-    : '';
   const doneNote = done
     ? `<p style="text-align:center;color:var(--text3);font-size:.75rem;margin-bottom:10px;">Last fast: ${fmtDurStr(done.durationMs)}</p>`
     : '';
@@ -213,12 +154,10 @@ export function buildIdleScreen(profile) {
     return e.getMonth() === now2.getMonth() && e.getFullYear() === now2.getFullYear();
   }).length;
   const totalF  = hist.length;
-  const bestMs  = hist.length ? Math.max(...hist.map(f => f.durationMs)) : 0;
   const streakHtml = totalF > 0 ? `<div class="streak-strip">
     <div class="st-item"><span class="st-n">${thisMo}</span><span class="st-l">this month</span></div>
     <div class="st-sep">·</div>
     <div class="st-item"><span class="st-n">${totalF}</span><span class="st-l">total fasts</span></div>
-    ${bestMs ? `<div class="st-sep">·</div><div class="st-item"><span class="st-n" style="color:var(--gold)">${fmtDurStr(bestMs).replace('m','').trim()}</span><span class="st-l">longest</span></div>` : ''}
   </div>` : '';
 
   return `<div class="start-hero fade">
@@ -262,7 +201,6 @@ export function buildActiveFast(state) {
       </div>
       <div class="phase-bar-wrap">
         <div class="phase-bar-meta">
-          <span class="pct" id="phase-pct">0%</span>
           <span class="next-ms"><span class="next-ms-val" id="next-milestone-val">—</span></span>
         </div>
         <div class="phase-bar"><div class="phase-bar-fill shimmer-on" id="phase-fill" style="width:0%"></div></div>
@@ -284,12 +222,6 @@ export function buildActiveFast(state) {
       <div class="motiv-lbl">YOUR BODY RIGHT NOW</div>
       <div class="motiv-title" id="motiv-title">Loading…</div>
       <div class="motiv-body"  id="motiv-body"></div>
-      <div id="quote-block"></div>
-    </div>
-
-    <div class="card fade">
-      <div class="card-lbl">🏅 Badges This Fast</div>
-      <div class="badge-rack" id="badge-rack">${buildBadgeRack()}</div>
     </div>
 
     ${buildRecentCheckin()}
@@ -319,7 +251,6 @@ export function renderHome(profile) {
   if (state) {
     dash.innerHTML = buildActiveFast(state);
     startTimer();
-    fetchAndInjectQuote();
     // Wire up buttons in active state (no onclick in HTML)
     document.dispatchEvent(new CustomEvent('ft:home-rendered', { detail: { active: true } }));
   } else {

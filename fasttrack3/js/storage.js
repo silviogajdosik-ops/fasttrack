@@ -42,19 +42,42 @@ export const isGFitConnected  = ()    => {
   return !!(g.token && g.expiresAt > Date.now());
 };
 
-/** Unosi koji pripadaju jednom postu. Početak se zapisuje na minutu, zato minuta tolerancije. */
-export function checkinsBetween(list, start, end = Date.now()) {
-  const from = new Date(start).getTime() - 60000, to = new Date(end).getTime();
-  return (list || []).filter(c => { const t = new Date(c.datetime).getTime(); return t >= from && t <= to; });
+const ms = d => { const t = Date.parse(d); return Number.isNaN(t) ? null : t; };
+
+/** Redoslijed po vremenu. Zapisi s neispravnim datumom idu na početak i ostaju sačuvani. */
+export const byTime = (a, b) => (ms(a.datetime) ?? 0) - (ms(b.datetime) ?? 0);
+
+/** Mjerenja jednog posta: po vremenu, a početno mjerenje i po oznaci (zapisano je na minutu). */
+export function checkinsOf(list, fast) {
+  const from = ms(fast.startTime), to = ms(fast.endTime) ?? Date.now();
+  return (list || []).filter(c => {
+    if (fast.startCheckinId != null && c.id === fast.startCheckinId) return true;
+    const t = ms(c.datetime);
+    return t !== null && t >= from && t <= to;
+  });
 }
 
-/** Zapisi dnevnika jednog posta. Vrijeme pronalazi i zapise koje je stara verzija izgubila pri promjeni početka. */
-export function journalBetween(list, start, end = Date.now()) {
-  const from = new Date(start).getTime(), to = new Date(end).getTime();
-  return (list || []).filter(e => {
-    const t = new Date(e.datetime).getTime();
-    return e.fastId === start || (t >= from && t <= to);
+/**
+ * Bilješke jednog posta. Oznaka posta ima prednost. Vrijeme se koristi samo za bilješke čija oznaka
+ * ne odgovara nijednom poznatom postu (stara verzija gubila je vezu pri promjeni početka).
+ */
+export function journalOf(fast) {
+  const known = new Set([...fastHistory().map(f => f.startTime), fastState()?.startTime]);
+  const from = ms(fast.startTime), to = ms(fast.endTime) ?? Date.now();
+  return getJournal().filter(e => {
+    if (e.fastId === fast.startTime) return true;
+    if (known.has(e.fastId)) return false;
+    const t = ms(e.datetime);
+    return t !== null && t >= from && t <= to;
   });
+}
+
+/** Početak koji se ne preklapa s dovršenim postovima, ili null. Unos je na minutu, pa se ista minuta pomiče na kraj prošlog posta. */
+export function fitStart(date) {
+  const ends = fastHistory().map(f => ms(f.endTime)).filter(t => t !== null && t <= Date.now());
+  const last = ends.length ? Math.max(...ends) : 0;
+  if (date.getTime() >= last) return date;
+  return Math.floor(date.getTime() / 60000) === Math.floor(last / 60000) ? new Date(last) : null;
 }
 
 /** Migrate legacy ft_done → ft_history (one-time, v2.0+) */

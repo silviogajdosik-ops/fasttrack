@@ -1,20 +1,22 @@
 // sw.js — Service Worker for FastTrack v3
-// Pri svakoj objavi promijeni CACHE_VERSION (ista verzija kao APP_VERSION).
+// Pri svakoj objavi promijeni VERSION zajedno s APP_VERSION, data-version i svim ?v= oznakama.
+// Spremnik sadrži jednu cjelovitu verziju. Nova verzija čeka dok je stranica ne zatraži pri pokretanju (js/update.js).
 
 const CACHE_PREFIX  = 'ft3-';
-const CACHE_VERSION = CACHE_PREFIX + 'v3.3.0';
+const VERSION       = '3.3.0';
+const CACHE_VERSION = CACHE_PREFIX + 'v' + VERSION;
 const CACHE_FILES = [
-  './', 'index.html', 'manifest.json', 'css/style.css',
+  './', 'index.html', 'manifest.json',
+  ...['css/style.css',
   'js/main.js', 'js/storage.js', 'js/phases.js', 'js/badges.js', 'js/ui.js', 'js/fasting.js',
   'js/checkin.js', 'js/journal.js', 'js/struggling.js', 'js/report.js', 'js/notifications.js',
-  'js/gfit.js', 'js/safety.js', 'js/backup.js',
+  'js/gfit.js', 'js/safety.js', 'js/backup.js', 'js/update.js'].map(f => `${f}?v=${VERSION}`),
 ];
 
 self.addEventListener('install', e => {
   e.waitUntil(
     caches.open(CACHE_VERSION)
       .then(cache => cache.addAll(CACHE_FILES.map(f => new Request(f, { cache: 'reload' }))))
-      .then(() => self.skipWaiting())
   );
 });
 
@@ -30,15 +32,16 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== self.location.origin) return;
   e.respondWith(
-    // ignoreSearch: moduli se traže s ?v=…, a spremljeni su bez toga
+    // Oznaka ?v= mora se točno podudarati, da se verzije nikad ne pomiješaju. Upit se zanemaruje samo za stranicu.
     caches.open(CACHE_VERSION)
-      .then(c => c.match(e.request, { ignoreSearch: true }))
+      .then(c => c.match(e.request, { ignoreSearch: e.request.mode === 'navigate' }))
       .then(r => r || fetch(e.request))
   );
 });
 
 // Push notification scheduling
 self.addEventListener('message', e => {
+  if (e.data?.type === 'SKIP_WAITING') { self.skipWaiting(); return; }
   if (!e.data || e.data.type !== 'SCHEDULE_NOTIF') return;
   const { delay, title, body, tag } = e.data;
   setTimeout(() => {

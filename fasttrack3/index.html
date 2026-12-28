@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-version="3.3.0">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
@@ -182,7 +182,7 @@
           <div id="notif-settings"></div>
         </div>
         <div class="card">
-          <div class="card-lbl">🏅 Achievements</div>
+          <div class="card-lbl">📒 Bilježenje</div>
           <div id="badge-grid-wrap" class="badge-grid"></div>
           <div class="card-lbl" style="margin-top:18px">All Check-ins</div>
           <div id="all-checkins"></div>
@@ -239,9 +239,12 @@
       <div class="ig"><label class="il" for="sm-bf">Body Fat %</label><input type="number" id="sm-bf" placeholder="20.5" step="0.1"></div>
     </div>
     <div class="safety-card warn">
-      <strong>Post nije za tebe</strong> ako si trudna ili dojiš, imaš ili si imao poremećaj hranjenja ili si pothranjen.
-      <br><strong>Prvo pitaj liječnika</strong> ako imaš dijabetes, bolest srca, bubrega ili jetre, ili redovito uzimaš lijekove.
-      <label class="safe-row"><input type="checkbox" id="sm-safe"> Ništa od toga ne vrijedi za mene ili mi je liječnik odobrio post.</label>
+      <strong>Nemoj postiti</strong> ako si mlađi od 18, trudna ili dojiš, pothranjen, imaš ili si imao poremećaj hranjenja, ili imaš dijabetes tipa 1 i uzimaš inzulin.
+      <label class="safe-row"><input type="checkbox" id="sm-safe"> Ništa od toga ne vrijedi za mene.</label>
+    </div>
+    <div class="safety-card">
+      <strong>Prije posta pitaj liječnika</strong>, osobito ako imaš drugi dijabetes, bolest srca, bubrega ili jetre, drugu kroničnu bolest ili redovito uzimaš lijekove.
+      <label class="safe-row"><input type="checkbox" id="sm-doc"> Nemam bolest i ne uzimam lijekove, ili mi je liječnik odobrio post.</label>
     </div>
     <div class="modal-acts">
       <button class="btn btn-primary" id="btn-confirm-start">🚀 &nbsp;Start Fast</button>
@@ -270,13 +273,14 @@
   <div class="modal" role="dialog" aria-labelledby="end-title" aria-modal="true">
     <div class="mpip"></div>
     <h2 class="modal-title" id="end-title">🏁 End Fast</h2>
-    <p class="modal-desc">Log your final measurements to generate your complete report.</p>
+    <div data-stop></div>
+    <p class="modal-desc">Mjerenje nije obavezno. Post možeš završiti odmah.</p>
     <div class="row2">
-      <div class="ig"><label class="il" for="em-wt">Final Weight (kg)</label><input type="number" id="em-wt" placeholder="82.0" step="0.1"></div>
-      <div class="ig"><label class="il" for="em-bf">Final Body Fat %</label><input type="number" id="em-bf" placeholder="19.5" step="0.1"></div>
+      <div class="ig"><label class="il" for="em-wt">Težina (kg), neobavezno</label><input type="number" id="em-wt" placeholder="82.0" step="0.1"></div>
+      <div class="ig"><label class="il" for="em-bf">Masnoća %, neobavezno</label><input type="number" id="em-bf" placeholder="19.5" step="0.1"></div>
     </div>
     <div class="modal-acts">
-      <button class="btn btn-danger" id="btn-confirm-end">🏁 &nbsp;End Fast &amp; Generate Report</button>
+      <button class="btn btn-danger" id="btn-confirm-end">🏁 &nbsp;Završi post</button>
       <button class="btn btn-ghost"  id="btn-cancel-end">Cancel</button>
     </div>
   </div>
@@ -309,10 +313,8 @@
   <div class="modal" role="dialog" aria-labelledby="sg-title" aria-modal="true">
     <div class="mpip"></div>
     <h2 class="modal-title" id="sg-title">⚠️ I'm Struggling</h2>
-    <div class="safety-card">
-      <strong>Vrtoglavica, izrazita slabost, lupanje srca ili uporno povraćanje:</strong> prekini post.
-      <br><strong>Nesvjestica, smetenost ili bol u prsima: zovi 112.</strong>
-    </div>
+    <div data-stop></div>
+    <button class="btn btn-danger" id="btn-struggling-end" style="margin-bottom:14px">🏁 &nbsp;Završi post</button>
     <div id="struggling-step1">
       <p class="modal-desc">What's the hardest part right now? Choose what fits most:</p>
       <div class="struggling-grid">
@@ -328,7 +330,6 @@
       <div class="sg-time" id="sg-time"></div>
       <p class="sg-msg" id="sg-msg"></p>
       <div class="modal-acts" style="margin-top:16px">
-        <button class="btn btn-danger" id="btn-struggling-end">🏁 &nbsp;Završi post</button>
         <button class="btn btn-ghost" id="btn-struggling-back">← Different Challenge</button>
         <button class="btn btn-ghost" id="btn-close-struggling">✓ Got It</button>
       </div>
