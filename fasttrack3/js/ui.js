@@ -1,7 +1,7 @@
 // ui.js — modali, toast, tab nav, nav pill, date helpers
 // v3.2.0 — imports: storage
 
-import { getProfile } from './storage.js?v=3.2';
+import { getProfile } from './storage.js?v=3.3.0';
 
 // ── Tab renderer registry (registered by main.js) ──────────────────
 const _tabRenderers = {};
@@ -91,6 +91,17 @@ export function updateHeaderName() {
   const btn = document.getElementById('profile-btn');
   if (btn && p) btn.textContent = '👤 ' + p.name;
 }
+
+// ── Siguran ispis korisničkog i mrežnog teksta u HTML ──────────────
+export const esc = v => String(v ?? '').replace(/[&<>"']/g, c =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/** Promjena s predznakom: gubitak −, dobitak +. */
+export function signedLoss(start, end, digits = 1) {
+  const n = Number((end - start).toFixed(digits));
+  return (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n).toFixed(digits);
+}
+export const lossColor = (start, end) => end > start ? 'var(--ora)' : 'var(--grn)';
 
 // ── Date / time helpers ────────────────────────────────────────────
 export function dtLocalStr(date) {

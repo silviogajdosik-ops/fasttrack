@@ -1,7 +1,6 @@
 // storage.js — localStorage wrapper + all data accessors
-// v3.2.0 — no deps
 
-export const APP_VERSION = 'v3.2.0';
+export const APP_VERSION = 'v3.3.0';
 
 export const K = {
   PROF:      'ft_profile',
@@ -42,6 +41,21 @@ export const isGFitConnected  = ()    => {
   const g = getGFitCfg();
   return !!(g.token && g.expiresAt > Date.now());
 };
+
+/** Unosi koji pripadaju jednom postu. Početak se zapisuje na minutu, zato minuta tolerancije. */
+export function checkinsBetween(list, start, end = Date.now()) {
+  const from = new Date(start).getTime() - 60000, to = new Date(end).getTime();
+  return (list || []).filter(c => { const t = new Date(c.datetime).getTime(); return t >= from && t <= to; });
+}
+
+/** Zapisi dnevnika jednog posta. Vrijeme pronalazi i zapise koje je stara verzija izgubila pri promjeni početka. */
+export function journalBetween(list, start, end = Date.now()) {
+  const from = new Date(start).getTime(), to = new Date(end).getTime();
+  return (list || []).filter(e => {
+    const t = new Date(e.datetime).getTime();
+    return e.fastId === start || (t >= from && t <= to);
+  });
+}
 
 /** Migrate legacy ft_done → ft_history (one-time, v2.0+) */
 export function migrateLegacy() {

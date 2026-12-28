@@ -1,9 +1,10 @@
 // report.js — report generation, SVG charts, history section
 // v3.2.0 — imports: storage, ui
 
-import { K, ls, fastState, checkins, doneFast, fastHistory, getProfile, getJournal } from './storage.js?v=3.2';
-import { fmtDate, fmtDur, fmtDurStr } from './ui.js?v=3.2';
-import { PHASES, getPhase } from './phases.js?v=3.2';
+import { K, ls, fastState, checkins, doneFast, fastHistory, getProfile, getJournal, checkinsBetween, journalBetween } from './storage.js?v=3.3.0';
+import { durationWarning } from './safety.js?v=3.3.0';
+import { fmtDate, fmtDur, fmtDurStr, esc, signedLoss, lossColor } from './ui.js?v=3.3.0';
+import { PHASES, getPhase } from './phases.js?v=3.3.0';
 
 let _histSort = 'date';
 
@@ -56,7 +57,7 @@ export function buildFastingCalendar() {
   }).join('');
 
   const legend = PHASES.map(p =>
-    `<span><span style="color:${p.color}">●</span> <span style="color:var(--text3)">${p.name.split(' ')[0]}</span></span>`
+    `<span><span style="color:${p.color}">●</span> <span style="color:var(--text3)">${p.range}</span></span>`
   ).join('');
 
   return `<div class="card fade">
@@ -82,28 +83,29 @@ export function renderReport() {
     return;
   }
 
-  if (state && !done) {
+  if (state) { // aktivni post uvijek ima prednost pred prošlim izvještajem
     const ms  = Date.now() - new Date(state.startTime).getTime();
-    const cks = checkins();
+    const cks = checkinsBetween(checkins(), state.startTime);
     const lat = cks.length ? cks[cks.length - 1] : null;
-    const lost = lat ? (state.startWeight - lat.weight).toFixed(1) : null;
+    const latFat = [...cks].reverse().find(c => c.bodyFat != null)?.bodyFat ?? state.startBodyFat;
     el.innerHTML = `
       <div class="report-hero fade">
         <span class="rh-icon">⚡</span>
         <div class="rh-title">Fast In Progress</div>
         <div class="rh-dur">${fmtDurStr(ms)}</div>
-        <div class="rh-sub">End the fast to unlock the full report.</div>
+        <div class="rh-sub">Izvještaj je dostupan nakon završetka.</div>
       </div>
+      ${durationWarning(ms / 3600000)}
       ${lat ? `<div class="card fade">
         <div class="card-lbl">Current Progress</div>
         <div class="cr"><span class="cl">⚖️ Weight</span>
           <div class="cv"><span class="cf">${state.startWeight} kg</span><span class="ca">→</span>
-          <span class="ct">${lat.weight} kg</span>${lost && parseFloat(lost) > 0 ? `<span class="cd">(−${lost} kg)</span>` : ''}</div></div>
+          <span class="ct">${lat.weight} kg</span><span class="cd" style="color:${lossColor(state.startWeight, lat.weight)}">(${signedLoss(state.startWeight, lat.weight)} kg)</span></div></div>
         <div class="cr"><span class="cl">📊 Body Fat</span>
           <div class="cv"><span class="cf">${state.startBodyFat}%</span><span class="ca">→</span>
-          <span class="ct">${lat.bodyFat}%</span></div></div>
+          <span class="ct">${latFat}%</span></div></div>
       </div>` : ''}
-      ${cks.length > 1 ? buildChart(cks) : ''}${buildWellbeingSparklines(cks)}`;
+      ${cks.length > 1 ? buildChart(cks) : ''}${buildWellbeingSparklines(cks)}${buildPersonalRecords()}${buildHistorySection()}`;
     return;
   }
 
@@ -116,38 +118,39 @@ function buildFullReport(d) {
   const lost     = d.startWeight - d.finalWeight;
   const sFatKg   = d.startWeight * d.startBodyFat / 100;
   const fFatKg   = d.finalWeight  * d.finalFat    / 100;
-  const fatLost  = Math.max(0, sFatKg - fFatKg);
+  const fatLost  = Math.min(Math.max(0, lost), Math.max(0, sFatKg - fFatKg)); // udio ne može prijeći ukupni gubitak
   const leanLost = lost - fatLost;
   const fatPct   = lost > 0 ? Math.round(fatLost / lost * 100) : 0;
   const kcalFat  = (fatLost * 7700).toFixed(0);
   const p = getProfile();
-  const name = p ? p.name : 'you';
+  const name = p ? p.name : '';
+  const own  = checkinsBetween(d.checkins, d.startTime, d.endTime); // stari zapisi sadrže i tuđe unose
 
   return `
     <div class="report-hero fade">
-      <span class="rh-icon">🏆</span>
+      <span class="rh-icon">✅</span>
       <div class="rh-title">Fast Complete!</div>
       <div class="rh-dur">${days > 0 ? days + 'd ' : ''}${hours}h fasted</div>
-      <div class="rh-sub">You did something extraordinary, ${name}.</div>
+      <div class="rh-sub">Post je zapisan, ${esc(name)}.</div>
       <button class="btn btn-ghost btn-sm" id="btn-share-report" style="margin-top:12px">📸 &nbsp;Share Infographic</button>
     </div>
     <div class="card fade">
       <div class="card-lbl">Weight &amp; Body Composition</div>
       <div class="cr"><span class="cl">⚖️ Weight</span>
         <div class="cv"><span class="cf">${d.startWeight} kg</span><span class="ca">→</span>
-        <span class="ct">${d.finalWeight} kg</span><span class="cd">−${Math.abs(lost).toFixed(1)} kg</span></div></div>
+        <span class="ct">${d.finalWeight} kg</span><span class="cd" style="color:${lossColor(d.startWeight, d.finalWeight)}">${signedLoss(d.startWeight, d.finalWeight)} kg</span></div></div>
       <div class="cr"><span class="cl">📊 Body Fat</span>
         <div class="cv"><span class="cf">${d.startBodyFat}%</span><span class="ca">→</span>
-        <span class="ct">${d.finalFat}%</span><span class="cd">−${Math.abs(d.startBodyFat - d.finalFat).toFixed(1)}%</span></div></div>
+        <span class="ct">${d.finalFat}%</span><span class="cd" style="color:${lossColor(d.startBodyFat, d.finalFat)}">${signedLoss(d.startBodyFat, d.finalFat)}%</span></div></div>
       <div class="cr"><span class="cl">🔥 Fat Mass (start)</span>
         <div class="cv"><span class="ct">${sFatKg.toFixed(2)} kg</span></div></div>
       <div class="cr"><span class="cl">🔥 Fat Mass (end)</span>
         <div class="cv"><span class="ct">${fFatKg.toFixed(2)} kg</span></div></div>
     </div>
-    <div class="card fade">
+    ${lost > 0 ? `<div class="card fade">
       <div class="card-lbl">Weight Loss Breakdown</div>
       <p style="font-size:.81rem;color:var(--text2);margin-bottom:13px;line-height:1.55;">
-        Of your <strong style="color:var(--text)">${Math.abs(lost).toFixed(2)} kg</strong> total loss:
+        Of your <strong style="color:var(--text)">${lost.toFixed(2)} kg</strong> total loss:
       </p>
       <div class="bk-item">
         <div class="bk-dot" style="background:var(--red)"></div>
@@ -166,19 +169,20 @@ function buildFullReport(d) {
       </div>
       <p style="font-size:.69rem;color:var(--text3);margin-top:11px;line-height:1.45;">
         * Calculated from body fat % measurements. Lean mass includes muscle, water, glycogen, bone, and organs.
-        Most water/glycogen loss rehydrates within 24–48h of refeeding.
+        Kućna vaga masnoću samo procjenjuje, a promjena vode može jako iskriviti rezultat.
       </p>
-    </div>
-    <div class="card fade" style="margin-bottom:10px;">
-      <div class="card-lbl">Refeeding Protocol</div>
+    </div>` : ''}
+    ${d.durationMs >= 120 * 3600000 ? durationWarning(d.durationMs / 3600000) : `<div class="card fade" style="margin-bottom:10px;">
+      <div class="card-lbl">Povratak hrani</div>
       <p style="font-size:.84rem;color:var(--text2);line-height:1.65;">
-        Break your fast gently — bone broth, diluted juice, or small easily digestible food first.
-        Avoid large meals immediately. Replenish electrolytes (sodium, potassium, magnesium).
-        Expect weight to temporarily rise as glycogen refills (~3–4g water per gram of glycogen).
+        Počni manjim, lako probavljivim obrokom i pij vodu. Težina će porasti kad se vrate voda i glikogen, i to je normalno.
+        Ako se nakon jela pojave slabost, smetenost, otekline ili lupanje srca, odmah potraži liječničku pomoć.
       </p>
-    </div>
-    ${d.checkins && d.checkins.length > 1 ? buildChart(d.checkins) : ''}${buildWellbeingSparklines(d.checkins || [])}`;
+    </div>`}
+    ${buildChart(own)}${buildWellbeingSparklines(own)}`;
 }
+
+const ownCount = f => checkinsBetween(f.checkins, f.startTime, f.endTime).length;
 
 // ── Personal records ───────────────────────────────────────────────
 function buildPersonalRecords() {
@@ -187,14 +191,14 @@ function buildPersonalRecords() {
   const longest = hist.reduce((a, b) => a.durationMs > b.durationMs ? a : b);
   const bestWt  = hist.filter(f => f.startWeight && f.finalWeight)
                       .reduce((a, b) => (b.startWeight - b.finalWeight) > (a.startWeight - a.finalWeight) ? b : a, { startWeight: 0, finalWeight: 0 });
-  const mostCks = hist.reduce((a, b) => ((b.checkins?.length || 0) > (a.checkins?.length || 0)) ? b : a);
+  const mostCks = hist.reduce((a, b) => ownCount(b) > ownCount(a) ? b : a);
   const allJ    = getJournal();
-  const jPerFast = hist.map(f => ({ id: f.startTime, n: allJ.filter(e => e.fastId === f.startTime).length }));
+  const jPerFast = hist.map(f => ({ id: f.startTime, n: journalBetween(allJ, f.startTime, f.endTime).length }));
   const mostJ   = jPerFast.reduce((a, b) => b.n > a.n ? b : a, { n: 0 });
   const rows = [
     { icon:'⏱', label:'Longest Fast',      val: fmtDurStr(longest.durationMs) },
-    { icon:'⚖️', label:'Best Weight Loss',  val: bestWt.startWeight ? (bestWt.startWeight - bestWt.finalWeight).toFixed(1) + ' kg' : '—' },
-    { icon:'📊', label:'Most Check-ins',    val: (mostCks.checkins?.length || 0) + ' in one fast' },
+    { icon:'⚖️', label:'Best Weight Loss',  val: bestWt.startWeight > bestWt.finalWeight ? (bestWt.startWeight - bestWt.finalWeight).toFixed(1) + ' kg' : '—' },
+    { icon:'📊', label:'Most Check-ins',    val: ownCount(mostCks) + ' in one fast' },
     { icon:'📔', label:'Most Journal Days', val: mostJ.n + ' entries in one fast' },
   ];
   return `<div class="card fade">
@@ -235,15 +239,15 @@ function buildHistoryStats(hist) {
   const totalFatLost = hist.reduce((s, f) => {
     const sf = f.startWeight * f.startBodyFat / 100;
     const ef = f.finalWeight  * f.finalFat    / 100;
-    return s + Math.max(0, sf - ef);
+    return s + sf - ef;
   }, 0);
   return `<div class="card fade">
     <div class="card-lbl">All-Time Stats</div>
     <div class="cr"><span class="cl">🏅 Total Fasts</span><span class="cv ct">${n}</span></div>
     <div class="cr"><span class="cl">⏱️ Avg Duration</span><span class="cv ct">${fmtDurStr(totalMs / n)}</span></div>
-    <div class="cr"><span class="cl">🏆 Longest Fast</span><span class="cv ct">${fmtDurStr(longestMs)}</span></div>
-    <div class="cr"><span class="cl">⚖️ Total Weight Lost</span><span class="cv ct" style="color:var(--grn)">−${totalWtLost.toFixed(2)} kg</span></div>
-    <div class="cr"><span class="cl">🔥 Total Fat Lost</span><span class="cv ct" style="color:var(--grn)">−${totalFatLost.toFixed(2)} kg</span></div>
+    <div class="cr"><span class="cl">⏳ Longest Fast</span><span class="cv ct">${fmtDurStr(longestMs)}</span></div>
+    <div class="cr"><span class="cl">⚖️ Total Weight Change</span><span class="cv ct" style="color:${lossColor(0, -totalWtLost)}">${signedLoss(0, -totalWtLost, 2)} kg</span></div>
+    <div class="cr"><span class="cl">🔥 Total Fat Change</span><span class="cv ct" style="color:${lossColor(0, -totalFatLost)}">${signedLoss(0, -totalFatLost, 2)} kg</span></div>
   </div>`;
 }
 
@@ -280,14 +284,14 @@ function buildComparisonTable(hist) {
   const sorted = [...hist].sort((a, b) => new Date(a.startTime) - new Date(b.startTime));
   const rows = sorted.map((f, i) => {
     const { days, hours } = fmtDur(f.durationMs);
-    const wLost = (f.startWeight - f.finalWeight).toFixed(1);
-    const fLost = Math.max(0, f.startWeight * f.startBodyFat / 100 - f.finalWeight * f.finalFat / 100).toFixed(2);
+    const wLost = signedLoss(f.startWeight, f.finalWeight);
+    const fLost = signedLoss(f.startWeight * f.startBodyFat / 100, f.finalWeight * f.finalFat / 100, 2);
     const d = new Date(f.endTime);
     return `<tr>
       <td style="color:var(--text3);font-size:.75rem">#${i + 1}<br>${d.getMonth() + 1}/${d.getDate()}</td>
       <td style="text-align:center">${days > 0 ? days + 'd ' : ''}${hours}h</td>
-      <td style="text-align:center;color:var(--grn)">−${wLost}</td>
-      <td style="text-align:center;color:var(--grn)">−${fLost}</td>
+      <td style="text-align:center;color:${lossColor(f.startWeight, f.finalWeight)}">${wLost}</td>
+      <td style="text-align:center;color:${lossColor(f.startWeight * f.startBodyFat / 100, f.finalWeight * f.finalFat / 100)}">${fLost}</td>
     </tr>`;
   }).join('');
   return `<div class="card fade"><div class="card-lbl">Fast Comparison</div>
@@ -295,8 +299,8 @@ function buildComparisonTable(hist) {
       <thead><tr style="color:var(--text3);font-size:.72rem;border-bottom:1px solid #2a2a40">
         <th style="text-align:left;padding:4px 0">Fast</th>
         <th style="text-align:center;padding:4px 0">Duration</th>
-        <th style="text-align:center;padding:4px 0">Wt Lost(kg)</th>
-        <th style="text-align:center;padding:4px 0">Fat Lost(kg)</th>
+        <th style="text-align:center;padding:4px 0">Weight ±(kg)</th>
+        <th style="text-align:center;padding:4px 0">Fat ±(kg)</th>
       </tr></thead>
       <tbody style="color:var(--text)">${rows}</tbody>
     </table></div></div>`;
@@ -308,7 +312,6 @@ function buildFastList(hist) {
   else if (_histSort === 'wtlost')   sorted = [...hist].sort((a, b) => (b.startWeight - b.finalWeight) - (a.startWeight - a.finalWeight));
   else                               sorted = [...hist].sort((a, b) => new Date(b.startTime) - new Date(a.startTime));
 
-  const pbDur = hist.reduce((a, b) => b.durationMs > a.durationMs ? b : a, hist[0]).id;
   const pbWt  = hist.filter(f => f.startWeight && f.finalWeight)
                     .reduce((a, b) => (b.startWeight - b.finalWeight) > (a.startWeight - a.finalWeight) ? b : a, { id: null }).id;
   const pbFat = hist.filter(f => f.startWeight && f.startBodyFat && f.finalWeight && f.finalFat)
@@ -321,29 +324,28 @@ function buildFastList(hist) {
   const allJ = getJournal();
   const cards = sorted.map(f => {
     const { days, hours } = fmtDur(f.durationMs);
-    const wLost  = (f.startWeight - f.finalWeight).toFixed(1);
-    const fLost  = Math.max(0, f.startWeight * f.startBodyFat / 100 - f.finalWeight * f.finalFat / 100).toFixed(2);
+    const wLost  = signedLoss(f.startWeight, f.finalWeight);
+    const fLost  = signedLoss(f.startWeight * f.startBodyFat / 100, f.finalWeight * f.finalFat / 100, 2);
     const dEnd   = new Date(f.endTime);
     const dStart = new Date(f.startTime);
     const num    = hist.indexOf(f) + 1;
-    const ckCount = f.checkins ? f.checkins.length : 0;
-    const jCount  = allJ.filter(e => e.fastId === f.startTime).length;
-    const pbDurBadge = f.id === pbDur ? '<span class="pb-badge">🏆 Longest</span>' : '';
+    const ckCount = ownCount(f);
+    const jCount  = journalBetween(allJ, f.startTime, f.endTime).length;
     const pbWtBadge  = f.id === pbWt  ? '<span class="pb-badge">🏆 Best Wt</span>' : '';
     const pbFatBadge = f.id === pbFat ? '<span class="pb-badge">🏆 Best Fat</span>' : '';
     return `<details class="fast-card fade">
       <summary>
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-          <span style="font-weight:700;color:var(--text)">Fast #${num}${pbDurBadge}</span>
+          <span style="font-weight:700;color:var(--text)">Fast #${num}</span>
           <span style="font-size:.72rem;color:var(--text3)">${dEnd.toLocaleDateString()} ▾</span>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;text-align:center">
           <div><div style="font-size:.67rem;color:var(--text3)">Duration</div>
                <div style="font-size:.86rem;color:var(--cyan);font-weight:600">${days > 0 ? days + 'd ' : ''}${hours}h</div></div>
-          <div><div style="font-size:.67rem;color:var(--text3)">Wt Lost${pbWtBadge}</div>
-               <div style="font-size:.86rem;color:var(--grn);font-weight:600">−${wLost} kg</div></div>
-          <div><div style="font-size:.67rem;color:var(--text3)">Fat Lost${pbFatBadge}</div>
-               <div style="font-size:.86rem;color:var(--grn);font-weight:600">−${fLost} kg</div></div>
+          <div><div style="font-size:.67rem;color:var(--text3)">Weight ±${pbWtBadge}</div>
+               <div style="font-size:.86rem;color:${lossColor(f.startWeight, f.finalWeight)};font-weight:600">${wLost} kg</div></div>
+          <div><div style="font-size:.67rem;color:var(--text3)">Fat ±${pbFatBadge}</div>
+               <div style="font-size:.86rem;color:${lossColor(f.startWeight * f.startBodyFat / 100, f.finalWeight * f.finalFat / 100)};font-weight:600">${fLost} kg</div></div>
         </div>
       </summary>
       <div class="fast-detail">

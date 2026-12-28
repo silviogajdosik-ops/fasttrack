@@ -1,8 +1,10 @@
 // checkin.js — check-in form, inline validation, CRUD, wellbeing
 // v3.0.0 — imports: storage, ui
 
-import { K, ls, checkins, fastState } from './storage.js?v=3.0';
-import { toast, fmtDate, dtLocalStr } from './ui.js?v=3.0';
+import { K, ls, checkins, fastState } from './storage.js?v=3.3.0';
+import { toast, fmtDate, dtLocalStr, esc } from './ui.js?v=3.3.0';
+
+import { validWeight, validFat, MEASURE_ERR } from './safety.js?v=3.3.0';
 
 // ── Wellbeing state ────────────────────────────────────────────────
 const wbState = { energy: 0, hunger: 0, clarity: 0 };
@@ -44,15 +46,15 @@ function setFieldError(inputId, errId, msg) {
 function validateCheckin() {
   let ok = true;
   const wt = document.getElementById('ci-wt');
-  if (!wt?.value || isNaN(parseFloat(wt.value))) {
-    setFieldError('ci-wt', 'ci-wt-err', 'Weight is required');
+  if (!validWeight(parseFloat(wt?.value))) {
+    setFieldError('ci-wt', 'ci-wt-err', 'Težina mora biti 30–350 kg');
     ok = false;
   } else {
     setFieldError('ci-wt', 'ci-wt-err', '');
   }
   const bf = document.getElementById('ci-bf');
-  if (!bf?.value || isNaN(parseFloat(bf.value))) {
-    setFieldError('ci-bf', 'ci-bf-err', 'Body fat % is required');
+  if (!validFat(parseFloat(bf?.value))) {
+    setFieldError('ci-bf', 'ci-bf-err', 'Masnoća mora biti 2–70 %');
     ok = false;
   } else {
     setFieldError('ci-bf', 'ci-bf-err', '');
@@ -112,8 +114,8 @@ export function renderCIHistory() {
         <span class="hw">${ck.weight} kg</span>
         <span class="hf">${ck.bodyFat != null ? ck.bodyFat + '%' : '—'}</span>
         <div class="hist-actions">
-          <button class="hist-act" data-edit-id="${ck.id}" title="Edit" aria-label="Edit entry">✏️</button>
-          <button class="hist-act" data-del-id="${ck.id}"  title="Delete" aria-label="Delete entry">🗑️</button>
+          <button class="hist-act" data-edit-id="${esc(ck.id)}" title="Edit" aria-label="Edit entry">✏️</button>
+          <button class="hist-act" data-del-id="${esc(ck.id)}"  title="Delete" aria-label="Delete entry">🗑️</button>
         </div>
         ${wbHtml}
       </div>`;
@@ -155,8 +157,8 @@ export function saveEditCheckin() {
   const bfRaw = document.getElementById('ci-edit-bf')?.value;
   const bf    = bfRaw !== '' ? parseFloat(bfRaw) : null;
 
-  if (!dt || isNaN(wt)) {
-    setFieldError('ci-edit-wt', 'ci-edit-wt-err', 'Date and weight are required');
+  if (!dt || !validWeight(wt) || (bf !== null && !validFat(bf))) {
+    setFieldError('ci-edit-wt', 'ci-edit-wt-err', MEASURE_ERR);
     return;
   }
   setFieldError('ci-edit-wt', 'ci-edit-wt-err', '');
@@ -164,6 +166,7 @@ export function saveEditCheckin() {
   let cks = checkins();
   if (id) {
     cks = cks.map(c => String(c.id) === String(id) ? { ...c, datetime: dt, weight: wt, bodyFat: bf } : c);
+    cks.sort((a, b) => new Date(a.datetime) - new Date(b.datetime));
     toast('✅ Entry updated');
   } else {
     cks.push({ datetime: dt, weight: wt, bodyFat: bf, id: Date.now(), src: 'manual' });

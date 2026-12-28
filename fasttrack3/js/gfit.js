@@ -1,8 +1,8 @@
 // gfit.js — Google Fit integration (port from v2)
 // v3.0.0 — imports: storage, ui
 
-import { K, ls, checkins, getGFitCfg, saveGFitCfg, isGFitConnected } from './storage.js?v=3.0';
-import { toast } from './ui.js?v=3.0';
+import { K, ls, checkins, getGFitCfg, saveGFitCfg, isGFitConnected } from './storage.js?v=3.3.0';
+import { toast, esc } from './ui.js?v=3.3.0';
 
 export function loadGISScript(cb) {
   if (typeof google !== 'undefined' && google.accounts) { cb(); return; }
@@ -128,7 +128,7 @@ export function renderGFitSection() {
          </p>
          <div class="ig">
            <label class="il" for="gfit-cid">OAuth 2.0 Client ID</label>
-           <input type="text" id="gfit-cid" placeholder="xxxxxxxxx.apps.googleusercontent.com" value="${cfg.clientId || ''}">
+           <input type="text" id="gfit-cid" placeholder="xxxxxxxxx.apps.googleusercontent.com" value="${esc(cfg.clientId)}">
          </div>
          <div style="display:flex;gap:8px;margin-top:10px">
            <button class="btn btn-primary btn-sm" id="btn-gfit-save" style="flex:1">💾 Save &amp; Connect</button>

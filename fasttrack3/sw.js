@@ -1,44 +1,39 @@
 // sw.js — Service Worker for FastTrack v3
-// v3.0.0
+// Pri svakoj objavi promijeni CACHE_VERSION (ista verzija kao APP_VERSION).
 
-const CACHE_VERSION = 'ft3-v3.2';
+const CACHE_PREFIX  = 'ft3-';
+const CACHE_VERSION = CACHE_PREFIX + 'v3.3.0';
 const CACHE_FILES = [
-  '/fasttrack/fasttrack3/',
-  '/fasttrack/fasttrack3/index.html',
-  '/fasttrack/fasttrack3/css/style.css',
-  '/fasttrack/fasttrack3/js/main.js',
-  '/fasttrack/fasttrack3/js/storage.js',
-  '/fasttrack/fasttrack3/js/phases.js',
-  '/fasttrack/fasttrack3/js/badges.js',
-  '/fasttrack/fasttrack3/js/ui.js',
-  '/fasttrack/fasttrack3/js/fasting.js',
-  '/fasttrack/fasttrack3/js/checkin.js',
-  '/fasttrack/fasttrack3/js/journal.js',
-  '/fasttrack/fasttrack3/js/struggling.js',
-  '/fasttrack/fasttrack3/js/report.js',
-  '/fasttrack/fasttrack3/js/notifications.js',
-  '/fasttrack/fasttrack3/js/gfit.js',
+  './', 'index.html', 'manifest.json', 'css/style.css',
+  'js/main.js', 'js/storage.js', 'js/phases.js', 'js/badges.js', 'js/ui.js', 'js/fasting.js',
+  'js/checkin.js', 'js/journal.js', 'js/struggling.js', 'js/report.js', 'js/notifications.js',
+  'js/gfit.js', 'js/safety.js', 'js/backup.js',
 ];
 
 self.addEventListener('install', e => {
   e.waitUntil(
     caches.open(CACHE_VERSION)
-      .then(cache => cache.addAll(CACHE_FILES))
+      .then(cache => cache.addAll(CACHE_FILES.map(f => new Request(f, { cache: 'reload' }))))
       .then(() => self.skipWaiting())
   );
 });
 
 self.addEventListener('activate', e => {
   e.waitUntil(
-    caches.keys().then(keys =>
-      Promise.all(keys.filter(k => k !== CACHE_VERSION).map(k => caches.delete(k)))
-    ).then(() => self.clients.claim())
+    // Ista domena drži i druge aplikacije, zato se brišu samo FastTrackovi spremnici.
+    caches.keys().then(keys => Promise.all(
+      keys.filter(k => k.startsWith(CACHE_PREFIX) && k !== CACHE_VERSION).map(k => caches.delete(k))
+    )).then(() => self.clients.claim())
   );
 });
 
 self.addEventListener('fetch', e => {
+  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== self.location.origin) return;
   e.respondWith(
-    caches.match(e.request).then(r => r || fetch(e.request))
+    // ignoreSearch: moduli se traže s ?v=…, a spremljeni su bez toga
+    caches.open(CACHE_VERSION)
+      .then(c => c.match(e.request, { ignoreSearch: true }))
+      .then(r => r || fetch(e.request))
   );
 });
 

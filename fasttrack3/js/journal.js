@@ -1,8 +1,8 @@
 // journal.js — fast journal (mood + notes per day)
 // v3.0.0 — imports: storage, ui
 
-import { fastState, getJournal, saveJournal } from './storage.js?v=3.0';
-import { toast, fmtDate } from './ui.js?v=3.0';
+import { fastState, getJournal, saveJournal, journalBetween } from './storage.js?v=3.3.0';
+import { toast, fmtDate, esc } from './ui.js?v=3.3.0';
 
 let jMoodSel = 0;
 
@@ -56,8 +56,7 @@ export function renderJournal() {
   const el = document.getElementById('journal-history');
   if (!el) return;
   const state  = fastState();
-  const fastId = state ? state.startTime : null;
-  const all    = getJournal().filter(e => !fastId || e.fastId === fastId);
+  const all    = state ? journalBetween(getJournal(), state.startTime) : getJournal();
   const entries = [...all].reverse();
   const MOODS = ['', '😫', '😕', '😐', '🙂', '🌟'];
   const MLBL  = ['', 'Rough', 'Meh', 'Okay', 'Good', 'Great'];
@@ -67,11 +66,11 @@ export function renderJournal() {
   }
   el.innerHTML = entries.map(e => `<div class="j-entry">
     <div class="j-entry-hdr">
-      <span class="j-day">Day ${e.day}</span>
+      <span class="j-day">Day ${esc(e.day)}</span>
       <span class="j-mood">${e.mood ? MOODS[e.mood] + ' ' + MLBL[e.mood] : ''}</span>
       <span class="j-date">${fmtDate(e.datetime)}</span>
     </div>
-    ${e.note ? `<div class="j-note">${e.note}</div>` : ''}
+    ${e.note ? `<div class="j-note">${esc(e.note)}</div>` : ''}
   </div>`).join('');
 }
 

@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>⚡ FastTrack</title>
-<link rel="stylesheet" href="css/style.css?v=3.2">
+<link rel="stylesheet" href="css/style.css?v=3.3.0">
 <link rel="manifest" href="manifest.json">
 </head>
 <body>
@@ -22,11 +22,11 @@
     <div class="row2">
       <div class="ig">
         <label class="il" for="su-name">Name</label>
-        <input type="text" id="su-name" placeholder="Your name" value="Silvio" autocomplete="given-name">
+        <input type="text" id="su-name" placeholder="Your name" autocomplete="given-name">
       </div>
       <div class="ig">
         <label class="il" for="su-age">Age</label>
-        <input type="number" id="su-age" placeholder="46" value="46" min="10" max="120" step="1">
+        <input type="number" id="su-age" placeholder="18+" min="18" max="120" step="1">
       </div>
     </div>
     <div class="row2">
@@ -165,6 +165,8 @@
         <div class="card">
           <div class="card-lbl">Data Management</div>
           <div style="display:flex;flex-direction:column;gap:9px;">
+            <button class="btn btn-ghost btn-sm" id="btn-backup">💾 &nbsp;Spremi sigurnosnu kopiju</button>
+            <label class="btn btn-ghost btn-sm">📂 &nbsp;Vrati iz kopije<input type="file" id="restore-file" accept=".json,application/json" style="display:none"></label>
             <button class="btn btn-ghost btn-sm" id="btn-export-csv">📤 &nbsp;Export to CSV</button>
             <button class="btn btn-ghost btn-sm" id="btn-open-reset">🔄 &nbsp;Reset All Data</button>
           </div>
@@ -209,7 +211,7 @@
     <h2 class="modal-title" id="pm-title">Edit Profile</h2>
     <div class="row2">
       <div class="ig"><label class="il" for="pm-name">Name</label><input type="text" id="pm-name"></div>
-      <div class="ig"><label class="il" for="pm-age">Age</label><input type="number" id="pm-age" min="10" max="120"></div>
+      <div class="ig"><label class="il" for="pm-age">Age</label><input type="number" id="pm-age" min="18" max="120"></div>
     </div>
     <div class="row2">
       <div class="ig">
@@ -235,6 +237,11 @@
     <div class="row2">
       <div class="ig"><label class="il" for="sm-wt">Weight (kg)</label><input type="number" id="sm-wt" placeholder="83.5" step="0.1"></div>
       <div class="ig"><label class="il" for="sm-bf">Body Fat %</label><input type="number" id="sm-bf" placeholder="20.5" step="0.1"></div>
+    </div>
+    <div class="safety-card warn">
+      <strong>Post nije za tebe</strong> ako si trudna ili dojiš, imaš ili si imao poremećaj hranjenja ili si pothranjen.
+      <br><strong>Prvo pitaj liječnika</strong> ako imaš dijabetes, bolest srca, bubrega ili jetre, ili redovito uzimaš lijekove.
+      <label class="safe-row"><input type="checkbox" id="sm-safe"> Ništa od toga ne vrijedi za mene ili mi je liječnik odobrio post.</label>
     </div>
     <div class="modal-acts">
       <button class="btn btn-primary" id="btn-confirm-start">🚀 &nbsp;Start Fast</button>
@@ -270,7 +277,7 @@
     </div>
     <div class="modal-acts">
       <button class="btn btn-danger" id="btn-confirm-end">🏁 &nbsp;End Fast &amp; Generate Report</button>
-      <button class="btn btn-ghost"  id="btn-cancel-end">Keep Going</button>
+      <button class="btn btn-ghost"  id="btn-cancel-end">Cancel</button>
     </div>
   </div>
 </div>
@@ -302,6 +309,10 @@
   <div class="modal" role="dialog" aria-labelledby="sg-title" aria-modal="true">
     <div class="mpip"></div>
     <h2 class="modal-title" id="sg-title">⚠️ I'm Struggling</h2>
+    <div class="safety-card">
+      <strong>Vrtoglavica, izrazita slabost, lupanje srca ili uporno povraćanje:</strong> prekini post.
+      <br><strong>Nesvjestica, smetenost ili bol u prsima: zovi 112.</strong>
+    </div>
     <div id="struggling-step1">
       <p class="modal-desc">What's the hardest part right now? Choose what fits most:</p>
       <div class="struggling-grid">
@@ -316,8 +327,8 @@
     <div id="struggling-step2" style="display:none">
       <div class="sg-time" id="sg-time"></div>
       <p class="sg-msg" id="sg-msg"></p>
-      <div class="sg-sci" id="sg-sci"></div>
       <div class="modal-acts" style="margin-top:16px">
+        <button class="btn btn-danger" id="btn-struggling-end">🏁 &nbsp;Završi post</button>
         <button class="btn btn-ghost" id="btn-struggling-back">← Different Challenge</button>
         <button class="btn btn-ghost" id="btn-close-struggling">✓ Got It</button>
       </div>
@@ -334,6 +345,21 @@
     <div class="modal-acts">
       <button class="btn btn-danger" id="btn-confirm-reset">🗑️ &nbsp;Yes, Delete Everything</button>
       <button class="btn btn-ghost"  id="btn-cancel-reset">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Vraćanje kopije -->
+<div id="restore-modal" class="overlay">
+  <div class="modal" role="dialog" aria-labelledby="restore-title" aria-modal="true">
+    <div class="mpip"></div>
+    <h2 class="modal-title" id="restore-title">📂 Vrati iz kopije</h2>
+    <p class="modal-desc" id="restore-info"></p>
+    <p class="modal-desc"><strong>Zamijenit će sve sadašnje podatke na ovom uređaju.</strong> Ako nisi siguran, prvo spremi sadašnje stanje.</p>
+    <div class="modal-acts">
+      <button class="btn btn-ghost"  id="btn-restore-backup">💾 &nbsp;Prvo spremi sadašnje stanje</button>
+      <button class="btn btn-danger" id="btn-confirm-restore">Zamijeni podatke</button>
+      <button class="btn btn-ghost"  id="btn-cancel-restore">Odustani</button>
     </div>
   </div>
 </div>
@@ -357,10 +383,10 @@
 
 <!-- ── Cancel button wiring (in HTML for clarity) ─────────────────
      All cancel buttons close their parent overlay via JS below    -->
-<script type="module" src="js/main.js?v=3.2"></script>
+<script type="module" src="js/main.js?v=3.3.0"></script>
 <script type="module">
   // Cancel / close buttons — wired here to keep main.js clean
-  import { closeModal } from './js/ui.js?v=3.2';
+  import { closeModal } from './js/ui.js?v=3.3.0';
   [
     ['btn-profile-cancel',       'profile-modal'],
     ['btn-cancel-start',         'start-modal'],
@@ -369,12 +395,9 @@
     ['btn-cancel-edit-checkin',  'ci-edit-modal'],
     ['btn-close-struggling',     'struggling-modal'],
     ['btn-cancel-reset',         'reset-modal'],
+    ['btn-cancel-restore',       'restore-modal'],
   ].forEach(([btnId, modalId]) => {
     document.getElementById(btnId)?.addEventListener('click', () => closeModal(modalId));
-  });
-  // Edit profile opens modal
-  document.getElementById('btn-edit-profile')?.addEventListener('click', () => {
-    import('./js/ui.js?v=3.0').then(ui => ui.openModal('profile-modal'));
   });
 </script>
 

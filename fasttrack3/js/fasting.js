@@ -1,10 +1,11 @@
 // fasting.js — timer, tick, active/idle screen builders, quote fetch
 // v3.1.0 — imports: storage, phases, badges, ui
 
-import { K, ls, fastState, checkins, doneFast, earnedBadges, fastHistory } from './storage.js?v=3.2';
-import { PHASES, getPhase, phaseProgress } from './phases.js?v=3.2';
-import { checkBadges, buildBadgeRack } from './badges.js?v=3.2';
-import { fmtDate, fmtDurStr } from './ui.js?v=3.2';
+import { K, ls, fastState, checkins, doneFast, earnedBadges, fastHistory } from './storage.js?v=3.3.0';
+import { PHASES, getPhase, phaseProgress } from './phases.js?v=3.3.0';
+import { checkBadges, buildBadgeRack } from './badges.js?v=3.3.0';
+import { STOP_HTML, durationWarning } from './safety.js?v=3.3.0';
+import { fmtDate, fmtDurStr, esc } from './ui.js?v=3.3.0';
 
 let timerID = null;
 
@@ -40,8 +41,8 @@ async function fetchAndInjectQuote() {
   const q = await fetchQuote();
   if (q && qb) {
     qb.innerHTML = `<div class="quote-block">
-      <div class="quote-text">"${q.text}"</div>
-      <div class="quote-author">— ${q.author}</div>
+      <div class="quote-text">"${esc(q.text)}"</div>
+      <div class="quote-author">— ${esc(q.author)}</div>
     </div>`;
   } else if (qb) {
     qb.innerHTML = '';
@@ -98,13 +99,13 @@ export function tick() {
 
   const nmv = document.getElementById('next-milestone-val');
   if (nmv) {
-    if (phase.h1 === Infinity) {
-      nmv.textContent = 'Final phase';
+    if (phase.id >= 1) { // odbrojava se samo do 12 h, ne prema duljem postu
+      nmv.textContent = phase.range;
     } else {
       const nextP = PHASES[phase.id + 1];
       const remH  = phase.h1 - hrs;
       const rh = Math.floor(remH), rm = Math.floor((remH - rh) * 60);
-      nmv.textContent = (nextP ? nextP.name : '—') + ' in ' + rh + 'h ' + rm + 'm';
+      nmv.textContent = 'Next: ' + (nextP ? nextP.name : '—') + ' in ' + rh + 'h ' + rm + 'm';
     }
   }
 
@@ -112,13 +113,13 @@ export function tick() {
   if (pdName) pdName.textContent = phase.icon + ' ' + phase.name;
   const pdBullets = document.getElementById('phase-detail-bullets');
   if (pdBullets) pdBullets.innerHTML = (phase.bullets || [phase.desc]).map(b => `<li>${b}</li>`).join('');
-  const pdSci = document.getElementById('phase-detail-sci');
-  if (pdSci) pdSci.textContent = phase.mot.sci;
+  const warn = document.getElementById('duration-warning');
+  if (warn) warn.innerHTML = durationWarning(hrs);
 
   const mt = document.getElementById('motiv-title');
   const mb = document.getElementById('motiv-body');
-  if (mt) mt.textContent = phase.mot.title;
-  if (mb) mb.textContent = phase.mot.body;
+  if (mt) mt.textContent = phase.title;
+  if (mb) mb.textContent = phase.body;
 
   const tl = document.getElementById('timeline');
   if (tl) tl.innerHTML = buildTimeline(hrs);
@@ -184,12 +185,12 @@ export function buildIdleScreen(profile) {
   let statsHtml = '';
   if (last && p) {
     const bmi   = p.height ? (last.weight / Math.pow(p.height / 100, 2)).toFixed(1) : '—';
-    const fatKg = (last.weight * last.bodyFat / 100).toFixed(1);
+    const fatKg = last.bodyFat ? (last.weight * last.bodyFat / 100).toFixed(1) : '—';
     statsHtml = `<div class="card fade">
       <div class="card-lbl">Last Check-in — ${fmtDate(last.datetime)}</div>
       <div class="stats-row">
         <div class="stat-box"><div class="stat-v" style="color:var(--cyan)">${last.weight}</div><div class="stat-l">kg</div></div>
-        <div class="stat-box"><div class="stat-v" style="color:var(--ora)">${last.bodyFat}%</div><div class="stat-l">Body Fat</div></div>
+        <div class="stat-box"><div class="stat-v" style="color:var(--ora)">${last.bodyFat ?? '—'}%</div><div class="stat-l">Body Fat</div></div>
         <div class="stat-box"><div class="stat-v" style="color:var(--purp)">${fatKg}</div><div class="stat-l">Fat kg</div></div>
         <div class="stat-box"><div class="stat-v" style="color:var(--text2)">${bmi}</div><div class="stat-l">BMI</div></div>
       </div>
@@ -199,7 +200,7 @@ export function buildIdleScreen(profile) {
   const name       = p ? p.name : 'there';
   const totalBadges = new Set(earnedBadges().map(b => b.id)).size;
   const badgeNote  = totalBadges > 0
-    ? `<p style="text-align:center;color:var(--gold);font-size:.8rem;margin-bottom:10px">🏅 ${totalBadges}/7 badges earned</p>`
+    ? `<p style="text-align:center;color:var(--gold);font-size:.8rem;margin-bottom:10px">🏅 ${totalBadges}/2 badges earned</p>`
     : '';
   const doneNote = done
     ? `<p style="text-align:center;color:var(--text3);font-size:.75rem;margin-bottom:10px;">Last fast: ${fmtDurStr(done.durationMs)}</p>`
@@ -217,13 +218,13 @@ export function buildIdleScreen(profile) {
     <div class="st-item"><span class="st-n">${thisMo}</span><span class="st-l">this month</span></div>
     <div class="st-sep">·</div>
     <div class="st-item"><span class="st-n">${totalF}</span><span class="st-l">total fasts</span></div>
-    ${bestMs ? `<div class="st-sep">·</div><div class="st-item"><span class="st-n" style="color:var(--gold)">${fmtDurStr(bestMs).replace('m','').trim()}</span><span class="st-l">best</span></div>` : ''}
+    ${bestMs ? `<div class="st-sep">·</div><div class="st-item"><span class="st-n" style="color:var(--gold)">${fmtDurStr(bestMs).replace('m','').trim()}</span><span class="st-l">longest</span></div>` : ''}
   </div>` : '';
 
   return `<div class="start-hero fade">
     <span class="sh-icon">⚡</span>
-    <h2 class="sh-title">Ready, ${name}?</h2>
-    <p class="sh-sub">Your next metabolic transformation awaits. The timer can be set to any start time — even if your fast already began.</p>
+    <h2 class="sh-title">Ready, ${esc(name)}?</h2>
+    <p class="sh-sub">The timer can be set to any start time — even if your fast already began.</p>
     ${streakHtml}${doneNote}
     <div class="ac">
       <button class="btn btn-primary" id="btn-start-fast">🚀 &nbsp;Start Fast</button>
@@ -262,11 +263,14 @@ export function buildActiveFast(state) {
       <div class="phase-bar-wrap">
         <div class="phase-bar-meta">
           <span class="pct" id="phase-pct">0%</span>
-          <span class="next-ms"><span class="next-ms-lbl">Next: </span><span class="next-ms-val" id="next-milestone-val">—</span></span>
+          <span class="next-ms"><span class="next-ms-val" id="next-milestone-val">—</span></span>
         </div>
         <div class="phase-bar"><div class="phase-bar-fill shimmer-on" id="phase-fill" style="width:0%"></div></div>
       </div>
     </div>
+
+    <div id="duration-warning"></div>
+    ${STOP_HTML}
 
     <details class="phase-detail-card fade" id="phase-detail">
       <summary>
@@ -274,7 +278,6 @@ export function buildActiveFast(state) {
         <span class="pdc-toggle">What's happening ▾</span>
       </summary>
       <ul class="pdc-bullets" id="phase-detail-bullets"><li>Loading…</li></ul>
-      <div class="pdc-sci" id="phase-detail-sci"></div>
     </details>
 
     <div class="motiv-card fade" id="motiv-card">
@@ -293,7 +296,7 @@ export function buildActiveFast(state) {
 
     <div class="struggling-wrap fade">
       <button class="btn-struggling" id="btn-struggling">⚠️ I'm Struggling</button>
-      <p class="struggling-sub">Science-backed support for tough moments</p>
+      <p class="struggling-sub">Podrška, i podsjetnik kada treba prestati</p>
     </div>
 
     <details class="tl-collapsible fade">

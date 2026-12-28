@@ -1,9 +1,10 @@
 // struggling.js — Struggling Mode modal
 // v3.0.0 — imports: storage, phases, ui
 
-import { K, ls, fastState } from './storage.js?v=3.0';
-import { STRUGGLING } from './phases.js?v=3.0';
-import { openModal, closeModal } from './ui.js?v=3.0';
+import { K, ls, fastState } from './storage.js?v=3.3.0';
+import { STRUGGLING } from './phases.js?v=3.3.0';
+import { durationWarning } from './safety.js?v=3.3.0';
+import { openModal } from './ui.js?v=3.3.0';
 
 export function openStrugglingModal() {
   const s1 = document.getElementById('struggling-step1');
@@ -26,13 +27,10 @@ export function selectStrugglingCat(cat) {
   const ts = d > 0 ? `${d}d ${h}h` : `${Math.floor(hrs)}h`;
 
   const timeEl = document.getElementById('sg-time');
-  if (timeEl) timeEl.innerHTML = `You have already made it <strong style="color:var(--cyan)">${ts}</strong>. That is real progress.`;
+  if (timeEl) timeEl.innerHTML = `Postiš ${ts}. Prestati možeš kad god želiš.${durationWarning(hrs)}`;
 
   const msgEl = document.getElementById('sg-msg');
-  if (msgEl) msgEl.textContent = item.msg;
-
-  const sciEl = document.getElementById('sg-sci');
-  if (sciEl) sciEl.textContent = item.sci;
+  if (msgEl) msgEl.textContent = item;
 
   document.getElementById('struggling-step1').style.display = 'none';
   document.getElementById('struggling-step2').style.display = '';

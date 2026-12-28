@@ -1,9 +1,9 @@
 // notifications.js — push notifications, milestone alerts
 // v3.0.0 — imports: storage, ui
 
-import { K, ls, fastState, getProfile } from './storage.js?v=3.0';
-import { getPhase } from './phases.js?v=3.0';
-import { toast } from './ui.js?v=3.0';
+import { K, ls, fastState, getProfile } from './storage.js?v=3.3.0';
+import { getPhase } from './phases.js?v=3.3.0';
+import { toast } from './ui.js?v=3.3.0';
 
 const NOTIF_DEF = { enabled: false, checkinHour: 7, milestones: true };
 
@@ -64,8 +64,8 @@ export function checkPhaseMilestone(hrs) {
         if (!reg.active) return;
         reg.active.postMessage({
           type: 'SCHEDULE_NOTIF', delay: 0,
-          title: '⚡ ' + phase.icon + ' New Phase Unlocked!',
-          body:  phase.name + ': ' + phase.desc,
+          title: 'FastTrack: ' + phase.name,
+          body:  phase.desc,
           tag:   'milestone',
         });
       }).catch(() => {});

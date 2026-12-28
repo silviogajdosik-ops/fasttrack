@@ -1,17 +1,13 @@
 // badges.js — badge definitions, check logic, rack/grid builders
 // v3.2.0 — imports: storage, ui
 
-import { fastState, earnedBadges, saveEarnedBadges, ls, K } from './storage.js?v=3.0';
-import { toast } from './ui.js?v=3.0';
+import { fastState, checkins, earnedBadges, saveEarnedBadges, ls, K } from './storage.js?v=3.3.0';
+import { toast } from './ui.js?v=3.3.0';
 
 export const BADGES = [
-  { id:'12h', h:12,  icon:'⚡', name:'Ketosis Spark',     color:'#00d4ff', desc:'12 hours — the metabolic switch begins' },
-  { id:'24h', h:24,  icon:'🔥', name:'Fat Burner',        color:'#ff7043', desc:'24 hours — deep ketosis engaged' },
-  { id:'36h', h:36,  icon:'💪', name:'Iron Will',         color:'#8b5cf6', desc:"36 hours — most people stop here. You didn't." },
-  { id:'48h', h:48,  icon:'🧬', name:'Autophagy Active',  color:'#ffd740', desc:'48 hours — cellular cleanup at full power' },
-  { id:'72h', h:72,  icon:'🛡️', name:'Immune Warrior',    color:'#00e676', desc:'72 hours — immune system regenerating' },
-  { id:'5d',  h:120, icon:'🌟', name:'Deep Reset Master', color:'#e040fb', desc:'5 days — profound metabolic transformation' },
-  { id:'7d',  h:168, icon:'🏆', name:'Legendary',         color:'#ffd740', desc:'7 days — you are in rare territory now' },
+  // Namjerno nema znački iznad 24 h: aplikacija ne nagrađuje višednevni post.
+  { id:'12h', h:12,  icon:'⚡', name:'12 sati', color:'#00d4ff', desc:'12 sati posta' },
+  { id:'24h', h:24,  icon:'🔥', name:'24 sata', color:'#ff7043', desc:'24 sata posta' },
 ];
 
 export const LIFETIME_BADGES = [
@@ -57,7 +53,7 @@ export function checkLifetimeBadges() {
   const allEarned = earnedBadges();
   const allIds = new Set(allEarned.map(b => b.id));
   const numFasts = hist.length;
-  const totalCheckins = hist.reduce((s, f) => s + (f.checkins ? f.checkins.length : 0), 0);
+  const totalCheckins = checkins().length;
   const totalFatLost = hist.reduce((s, f) => {
     if (f.startWeight && f.startBodyFat && f.finalWeight && f.finalFat) {
       return s + Math.max(0, (f.startWeight * f.startBodyFat / 100) - (f.finalWeight * f.finalFat / 100));
