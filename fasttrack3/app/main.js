@@ -1,7 +1,7 @@
 // main.js — entry point: imports, init, glue, event listeners
 // v3.1.0
 
-import { APP_VERSION, K, ls, fastState, checkins, doneFast, fastHistory, getProfile, getJournal, saveJournal, checkinsOf, journalOf, fitStart, byTime, migrateLegacy } from './storage.js?v=3.3.0';
+import { APP_VERSION, K, ls, fastState, checkins, doneFast, fastHistory, getProfile, getJournal, saveJournal, checkinsOf, journalOf, fitStart, fixClock, byTime, migrateLegacy } from './storage.js?v=3.3.0';
 import { validAge, validHeight, validWeight, validFat, startBlocker, STOP_HTML, MIN_AGE, MEASURE_ERR } from './safety.js?v=3.3.0';
 import { readyToStart, registerSW } from './update.js?v=3.3.0';
 import { createBackup, parseBackup, applyBackup, recoverInterruptedRestore, restorePending, createUndoBackup } from './backup.js?v=3.3.0';
@@ -236,17 +236,16 @@ function confirmEndFast() {
   // Završetak nikad ne ovisi o mjerenju. Prazno ili nemoguće mjerenje sprema se kao nepoznato.
   const skipped = (document.getElementById('em-wt').value !== '' && !validWeight(wt)) || (document.getElementById('em-bf').value !== '' && !validFat(bf));
   const endTime = new Date();
-  // Ako je sat pomaknut unatrag, početak bi bio nakon kraja. Post se svejedno završava, s trajanjem 0.
-  if (new Date(state.startTime) > endTime) moveStart(state, endTime, dtLocalStr(endTime));
   const durationMs = endTime - new Date(state.startTime);
-  const fastRecord = {
+  const clockMoved = durationMs < 0;
+  const fastRecord = fixClock({
     id: Date.now(),
     startTime: state.startTime, endTime: endTime.toISOString(), durationMs,
     startWeight: state.startWeight, startBodyFat: state.startBodyFat,
     finalWeight: validWeight(wt) ? wt : null, finalFat: validFat(bf) ? bf : null,
     startCheckinId: state.startCheckinId ?? null,
-    checkins: checkinsOf(checkins(), { ...state, endTime: endTime.toISOString() }),
-  };
+    checkins: checkinsOf(checkins(), { ...state, endTime: endTime.toISOString(), original: clockMoved || undefined }),
+  });
   ls.set(K.DONE, fastRecord);
   const h = fastHistory(); h.push(fastRecord); ls.set(K.HISTORY, h);
   ls.del(K.STATE);
@@ -254,7 +253,7 @@ function confirmEndFast() {
   closeModal('end-modal');
   renderAll();
   showTab('report');
-  toast(skipped ? '✅ Post je završen. Neispravno mjerenje nije spremljeno.' : '✅ Post je završen.');
+  toast(clockMoved ? '⚠️ Post je završen. Sat uređaja je pomaknut unatrag, pa trajanje nije pouzdano.' : skipped ? '✅ Post je završen. Neispravno mjerenje nije spremljeno.' : '✅ Post je završen.');
 }
 
 // ── Export CSV ────────────────────────────────────────────────────
@@ -272,7 +271,7 @@ function exportCSV() {
   if (allFasts.length) {
     allFasts.forEach((fd, fi) => {
       csv += `\n[FAST #${fi + 1}]\n`;
-      csv += `Start,${fd.startTime}\nEnd,${fd.endTime}\nDuration,${fmtDurStr(fd.durationMs)}\n`;
+      csv += `Start,${fd.startTime}\nEnd,${fd.endTime}\nDuration,${fd.original ? 'nepoznato' : fmtDurStr(fd.durationMs)}\n`;
       csv += `Start Weight,${fd.startWeight} kg\nFinal Weight,${fd.finalWeight == null ? '' : fd.finalWeight + ' kg'}\n`;
       if (fd.finalWeight != null) csv += `Weight Lost,${(fd.startWeight - fd.finalWeight).toFixed(2)} kg\n`;
     });
@@ -310,13 +309,13 @@ function showRecovery() {
   document.getElementById('btn-recovery-save').addEventListener('click', () => saveBackupFile(createUndoBackup()));
 }
 function exportBackup() { saveBackupFile(createBackup()); }
-function saveBackupFile({ text, restorable }) {
+function saveBackupFile({ text, restorable, futureStart }) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
   a.download = `fasttrack-kopija_${dtLocalStr(new Date()).slice(0, 16).replace(':', '-')}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-  toast(restorable ? '💾 Sigurnosna kopija je spremljena' : '⚠️ Podaci su spremljeni, ali se zbog neispravnog zapisa kopija ne može vratiti');
+  toast(futureStart ? '⚠️ Kopija je spremljena, ali je početak posta ispred sata uređaja. Popravi sat prije vraćanja.' : restorable ? '💾 Sigurnosna kopija je spremljena' : '⚠️ Podaci su spremljeni, ali se zbog neispravnog zapisa kopija ne može vratiti');
 }
 let pendingBackup = null;
 async function chooseBackup(e) {
@@ -366,7 +365,7 @@ function buildActiveFastSnap(state) {
   const ms  = Date.now() - new Date(state.startTime).getTime();
   const cks = checkinsOf(checkins(), state);
   const lat = cks.length ? cks[cks.length - 1] : null;
-  return { durationMs: ms, isActive: true, startWeight: state.startWeight, finalWeight: lat?.weight ?? null, startBodyFat: state.startBodyFat, finalFat: lat?.bodyFat ?? null, checkins: cks };
+  return { durationMs: Math.max(0, ms), isActive: true, startWeight: state.startWeight, finalWeight: lat?.weight ?? null, startBodyFat: state.startBodyFat, finalFat: lat?.bodyFat ?? null, checkins: cks };
 }
 function drawInfographic(d) {
   const canvas = document.getElementById('share-canvas');
@@ -379,7 +378,7 @@ function drawInfographic(d) {
   ctx.font = 'bold 52px system-ui,sans-serif'; ctx.fillStyle = '#00d4ff'; ctx.textAlign = 'center';
   ctx.fillText('⚡ FastTrack', S/2, 100);
   ctx.font = 'bold 120px system-ui,sans-serif'; ctx.fillStyle = '#eeeeff';
-  ctx.fillText(fmtDurStr(d.durationMs), S/2, 240);
+  ctx.fillText(d.original ? 'nepoznato' : fmtDurStr(d.durationMs), S/2, 240);
   ctx.font = '28px system-ui,sans-serif'; ctx.fillStyle = '#9999bb';
   ctx.fillText(d.isActive ? 'POST U TIJEKU' : 'TRAJANJE POSTA', S/2, 285);
   ctx.strokeStyle='rgba(255,255,255,0.08)'; ctx.lineWidth=1;

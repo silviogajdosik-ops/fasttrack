@@ -43,10 +43,10 @@ export function durationWarning(hrs) {
 }
 
 /** Kartica o povratku hrani u izvještaju. */
-export function refeedHtml(hrs) {
+export function refeedHtml(hrs, unreliable = false) {
   if (hrs >= 120) return durationWarning(hrs);
   return `<div class="safety-card warn">
-    <strong>Povratak hrani.</strong> ${hrs >= 24
+    <strong>Povratak hrani.</strong> ${hrs >= 24 || unreliable
       ? 'Nakon posta duljeg od jednog dana pitaj liječnika kako se vratiti prehrani, osobito ako pripadaš rizičnoj skupini.'
       : 'Ako pripadaš rizičnoj skupini, pitaj liječnika kako se vratiti prehrani.'} ${REFEED_RISK}
     <br>Ako se nakon jela pojave slabost, smetenost, otekline ili lupanje srca, odmah potraži hitnu pomoć.</div>`;

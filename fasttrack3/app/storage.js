@@ -49,7 +49,8 @@ export const byTime = (a, b) => (ms(a.datetime) ?? 0) - (ms(b.datetime) ?? 0);
 
 /** Mjerenja jednog posta: po vremenu, a početno mjerenje i po oznaci (zapisano je na minutu). */
 export function checkinsOf(list, fast) {
-  const from = ms(fast.startTime), to = ms(fast.endTime) ?? Date.now();
+  // Kod pomaknutog sata kraj nije pouzdan, pa ne smije izbaciti mjerenja.
+  const from = ms(fast.startTime), to = fast.original ? Infinity : ms(fast.endTime) ?? Date.now();
   return (list || []).filter(c => {
     if (fast.startCheckinId != null && c.id === fast.startCheckinId) return true;
     const t = ms(c.datetime);
@@ -80,13 +81,18 @@ export function fitStart(date) {
   return Math.floor(date.getTime() / 60000) === Math.floor(last / 60000) ? new Date(last) : null;
 }
 
+/**
+ * Sat uređaja pomaknut unatrag tijekom posta daje kraj prije početka. Početak i mjerenja ostaju kako su
+ * zabilježeni, trajanje je 0, a `original` čuva izmjereni kraj i označava da trajanje nije pouzdano.
+ */
+export const fixClock = f => f && f.durationMs < 0
+  ? { ...f, original: { endTime: f.endTime, durationMs: f.durationMs }, endTime: f.startTime, durationMs: 0 } : f;
+
 /** Migrate legacy ft_done → ft_history (one-time, v2.0+) */
 export function migrateLegacy() {
   const legacyDone = ls.get(K.DONE);
   const hist = ls.get(K.HISTORY);
   if (legacyDone && !hist) ls.set(K.HISTORY, [legacyDone]);
-  // Pomak sata mogao je stvoriti negativno trajanje. Izvorne vrijednosti ostaju u zapisu.
-  const fix = f => f && f.durationMs < 0 ? { ...f, original: { endTime: f.endTime, durationMs: f.durationMs }, endTime: f.startTime, durationMs: 0 } : f;
-  if (hist?.some(f => f?.durationMs < 0)) ls.set(K.HISTORY, hist.map(fix));
-  if (legacyDone?.durationMs < 0) ls.set(K.DONE, fix(legacyDone));
+  if (hist?.some(f => f?.durationMs < 0)) ls.set(K.HISTORY, hist.map(fixClock));
+  if (legacyDone?.durationMs < 0) ls.set(K.DONE, fixClock(legacyDone));
 }

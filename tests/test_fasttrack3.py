@@ -158,11 +158,24 @@ with sync_playwright() as p:
     ok('oporavak vraća sve kad prostor postoji', snap() == orig and g.evaluate("localStorage.getItem('ft_restore_undo')") is None and g.is_visible('#main-app'))
 
     # B5: sat pomaknut unatrag tijekom posta, i staro negativno trajanje
-    d = state(10); d['ft_state']['startTime'] = iso(-0.05); d['ft_journal'] = [{'fastId': d['ft_state']['startTime'], 'day': 1, 'datetime': iso(0), 'mood': 1, 'note': 'n'}]
-    g = page(d); ok('brojač nije negativan', '-' not in g.inner_text('.timer-row')); g.click('#btn-end-fast'); g.wait_for_timeout(350); g.click('#btn-confirm-end'); g.wait_for_timeout(100); h = get(g, 'ft_history')[-1]
-    ok('završetak uz pomaknut sat valjan', get(g, 'ft_state') is None and h['durationMs'] == 0 and h['startTime'] == h['endTime'] and get(g, 'ft_journal')[0]['fastId'] == h['startTime'], h)
-    RT = "async()=>{const m=await import('./app/backup.js?v=3.3.0');return m.createBackup().restorable}"
-    g.wait_for_timeout(50); ok('kopija nakon toga je obnovljiva', g.evaluate(RT))
+    # stvaran slijed: start i mjerenje u 16:03, prošli post do 16:02, sat vraćen na 16:00
+    CLK = lambda t: "()=>{const R=window._D??=Date,off=R.parse('%s')-R.now();window.Date=class extends R{constructor(...a){a.length?super(...a):super(R.now()+off)}static now(){return R.now()+off}}}" % t
+    L = lambda hm: D.datetime.strptime('2026-12-28 ' + hm, '%Y-%m-%d %H:%M').astimezone(D.timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.000Z')
+    prevf = dict(OLD, id=8, startTime=L('02:02'), endTime=L('16:02'), durationMs=14*3600000, checkins=[])
+    g = page({'ft_profile': P, 'ft_state': {'startTime': L('16:03'), 'startWeight': 84, 'startBodyFat': 22, 'startCheckinId': 2}, 'ft_done': prevf, 'ft_history': [prevf],
+              'ft_checkins': [{'id': 2, 'datetime': '2026-12-28T16:03', 'weight': 84, 'bodyFat': 22}], 'ft_journal': [{'fastId': L('16:03'), 'day': 1, 'datetime': L('16:03'), 'mood': 1, 'note': 'n'}]})
+    ci, jo = get(g, 'ft_checkins'), get(g, 'ft_journal'); g.evaluate(CLK(L('16:00'))); g.evaluate("document.dispatchEvent(new Event('x'))"); g.wait_for_timeout(1200)
+    ok('brojač nije negativan', '-' not in g.inner_text('.timer-row'))
+    tab(g, 'data'); clk(g, '#btn-backup'); g.wait_for_timeout(50); ok('izvoz uz početak ispred sata to jasno kaže', 'Popravi sat' in toast(g), toast(g))
+    RT = "async()=>{const m=await import('./app/backup.js?v=3.3.0');const b=m.createBackup();m.parseBackup(b.text);return b.restorable}"
+    tab(g, 'home'); clk(g, '#btn-end-fast'); clk(g, '#btn-confirm-end'); g.wait_for_timeout(100); h = get(g, 'ft_history')[-1]; t = g.inner_text('#report-content')
+    ok('završetak uz pomaknut sat čuva izvorni početak', get(g, 'ft_state') is None and h['startTime'] == L('16:03') and h['durationMs'] == 0 and h['original']['endTime'].startswith(L('16:00')[:16]), h)
+    ok('mjerenje i bilješka netaknuti', get(g, 'ft_checkins') == ci and get(g, 'ft_journal') == jo and h['checkins'] == ci)
+    ok('korisnik zna da trajanje nije pouzdano', 'nije pouzdano' in toast(g) and 'nije pouzdano' in t and 'nepoznato' in t and 'duljeg od jednog dana' in t)
+    ok('prošli post ispred sata netaknut, kopija obnovljiva', get(g, 'ft_history')[0] == prevf and g.evaluate(RT))
+    # sat pomaknut između odabira kopije i potvrde
+    g = page(state(1)); keep = snap(); r2 = g.evaluate("async t=>{const m=await import('./app/backup.js?v=3.3.0');const b=m.parseBackup(m.createBackup().text);const R=Date;window.Date=class extends R{static now(){return R.now()-2*3600000}};try{m.applyBackup(b);return 'prošlo'}catch(e){return e.message}finally{window.Date=R}}", None)
+    ok('vrijeme se provjerava i pri samoj zamjeni', 'budućnosti' in r2 and snap() == keep, r2)
     neg = dict(OLD, endTime=iso(501), durationMs=-3600000); g = page({'ft_profile': P, 'ft_done': neg, 'ft_history': [neg]}); ok('staro negativno trajanje popravljeno uz sačuvan izvornik', g.evaluate(RT) and get(g, 'ft_history')[0]['original']['durationMs'] == -3600000)
 
     # zbroj bez mjerenja

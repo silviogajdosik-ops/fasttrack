@@ -41,6 +41,8 @@ CLAUDE.md                ← this file, always auto-loaded
 | `ft_badges` | `[{ id, earnedAt, fastStart }]` — lifetime, čuva sve sesije |
 | `ft_lbadge` | `number` — last checked hrs (za badge debounce) |
 
+**Pomaknut sat:** zapis s `original: { endTime, durationMs }` ima nepouzdano trajanje (`durationMs` 0). Početak i mjerenja nikad se ne prepisuju.
+
 **Migracija:** `init()` automatski migrira stari `ft_done` u `ft_history[0]` (one-time, v2.0+).
 
 ---

@@ -18,7 +18,8 @@ export function createBackup(source = read) {
   const text = JSON.stringify({ app: 'fasttrack', format: 1, version: APP_VERSION, exportedAt: new Date().toISOString(), data }, null, 2);
   let restorable = true;
   try { parseBackup(text); } catch { restorable = false; }
-  return { text, restorable };
+  const start = data[K.STATE]?.startTime;
+  return { text, restorable, futureStart: isDate(start) && !notFuture(start) };
 }
 
 // ── Provjera sadržaja ──────────────────────────────────────────────
@@ -35,10 +36,12 @@ const notFuture = v => Date.parse(v) <= Date.now();
 // Takav se zapis čuva i prikazuje kao "Nepoznat datum", a ne ulazi u izračune po vremenu.
 const okCheckin = c => isObj(c) && isStr(c.datetime) && isNum(c.weight) && orNull(isNum)(c.bodyFat) && orNull(isId)(c.id)
   && orNull(w => isObj(w) && ['energy', 'hunger', 'clarity'].every(f => orNull(isMark)(w[f])))(c.wb);
-const okFast = f => isObj(f) && isDate(f.startTime) && isDate(f.endTime) && notFuture(f.endTime)
+// Dovršeni post smije biti ispred sata: bio je valjan kad je spremljen, a sat se poslije mogao pomaknuti.
+const okFast = f => isObj(f) && isDate(f.startTime) && isDate(f.endTime)
   && isNum(f.durationMs) && f.durationMs >= 0
   && Math.abs(Date.parse(f.endTime) - Date.parse(f.startTime) - f.durationMs) < 60000
   && isNum(f.startWeight) && isNum(f.startBodyFat) && orNull(isNum)(f.finalWeight) && orNull(isNum)(f.finalFat)
+  && orNull(o => isObj(o) && isDate(o.endTime) && isNum(o.durationMs))(f.original)
   && orNull(isId)(f.id) && orNull(isId)(f.startCheckinId)
   && orNull(a => Array.isArray(a) && a.every(okCheckin))(f.checkins);
 
@@ -104,7 +107,8 @@ export function createUndoBackup() {
   return createBackup(k => before[k] == null ? null : JSON.parse(before[k]));
 }
 
-export function applyBackup(backup) {
+export function applyBackup(chosen) {
+  const backup = parseBackup(JSON.stringify(chosen)); // sat se mogao pomaknuti između odabira i potvrde
   // Postojeći UNDO jedina je kopija izvornih podataka: nikad se ne prepisuje, prvo se mora potvrđeno oporaviti.
   if (!recoverInterruptedRestore()) throw new Error('Prijašnje vraćanje nije dovršeno.');
   try { localStorage.setItem(UNDO, JSON.stringify(Object.fromEntries(KEYS.map(k => [k, localStorage.getItem(k)])))); }

@@ -112,6 +112,13 @@ export function renderReport() {
 }
 
 // ── Full report ────────────────────────────────────────────────────
+/** Trajanje, ili "nepoznato" ako je sat uređaja pomaknut tijekom posta. */
+function durText(f) {
+  if (f.original) return 'nepoznato';
+  const { days, hours } = fmtDur(f.durationMs);
+  return (days > 0 ? days + 'd ' : '') + hours + 'h';
+}
+
 const fatKg = (w, f) => w == null || f == null ? null : w * f / 100;
 const startFat = f => fatKg(f.startWeight, f.startBodyFat);
 const endFat   = f => fatKg(f.finalWeight, f.finalFat);
@@ -124,7 +131,6 @@ function change(a, b, unit, digits = 1) {
 }
 
 function buildFullReport(d) {
-  const { days, hours } = fmtDur(d.durationMs);
   const row = (label, a, b, unit, digits, diffUnit = unit) => `<div class="cr"><span class="cl">${label}</span>
         <div class="cv"><span class="cf">${val(a, unit, digits)}</span><span class="ca">→</span>
         <span class="ct">${val(b, unit, digits)}</span><span class="cd">${change(a, b, diffUnit, digits ?? 1)}</span></div></div>`;
@@ -136,7 +142,8 @@ function buildFullReport(d) {
     <div class="report-hero fade">
       <span class="rh-icon">✅</span>
       <div class="rh-title">Fast Complete!</div>
-      <div class="rh-dur">${days > 0 ? days + 'd ' : ''}${hours}h fasted</div>
+      <div class="rh-dur">${durText(d)}${d.original ? '' : ' fasted'}</div>
+      ${d.original ? '<div class="rh-sub">Trajanje nije pouzdano jer je sat uređaja pomaknut unatrag tijekom posta. Početak i mjerenja ostali su kako su zabilježeni.</div>' : ''}
       <div class="rh-sub">Post je zapisan, ${esc(name)}.</div>
       <button class="btn btn-ghost btn-sm" id="btn-share-report" style="margin-top:12px">📸 &nbsp;Share Infographic</button>
     </div>
@@ -150,7 +157,7 @@ function buildFullReport(d) {
         Zato se procjena mase masti može promijeniti i više od ukupne težine.
       </p>
     </div>
-    ${refeedHtml(d.durationMs / 3600000)}
+    ${refeedHtml(d.durationMs / 3600000, !!d.original)}
     ${buildChart(own)}${buildWellbeingSparklines(own)}`;
 }
 
@@ -179,7 +186,8 @@ function buildHistorySection() {
 
 function buildHistoryStats(hist) {
   const n = hist.length;
-  const totalMs  = hist.reduce((s, f) => s + f.durationMs, 0);
+  const timed = hist.filter(f => !f.original);
+  const avg   = timed.length ? fmtDurStr(timed.reduce((s, f) => s + f.durationMs, 0) / timed.length) : 'nepoznato';
   // Zbroj samo postova s oba mjerenja; bez ijednog para rezultat je nepoznat, a ne nula.
   const total = (a, b) => {
     const pairs = hist.filter(f => a(f) != null && b(f) != null);
@@ -192,7 +200,7 @@ function buildHistoryStats(hist) {
   return `<div class="card fade">
     <div class="card-lbl">All-Time Stats</div>
     <div class="cr"><span class="cl">🏅 Total Fasts</span><span class="cv ct">${n}</span></div>
-    <div class="cr"><span class="cl">⏱️ Avg Duration</span><span class="cv ct">${fmtDurStr(totalMs / n)}</span></div>
+    <div class="cr"><span class="cl">⏱️ Avg Duration</span><span class="cv ct">${avg}</span></div>
     <div class="cr"><span class="cl">⚖️ Total Weight Change</span><span class="cv">${wt}</span></div>
     <div class="cr"><span class="cl">Procjena promjene masti</span><span class="cv">${fat}</span></div>
   </div>`;
@@ -232,13 +240,12 @@ function buildTrendChart(all) {
 function buildComparisonTable(hist) {
   const sorted = [...hist].sort((a, b) => new Date(a.startTime) - new Date(b.startTime));
   const rows = sorted.map((f, i) => {
-    const { days, hours } = fmtDur(f.durationMs);
     const wLost = change(f.startWeight, f.finalWeight, 'kg');
     const fLost = change(startFat(f), endFat(f), 'kg', 2);
     const d = new Date(f.endTime);
     return `<tr>
       <td style="color:var(--text3);font-size:.75rem">#${i + 1}<br>${d.getMonth() + 1}/${d.getDate()}</td>
-      <td style="text-align:center">${days > 0 ? days + 'd ' : ''}${hours}h</td>
+      <td style="text-align:center">${durText(f)}</td>
       <td style="text-align:center;">${wLost}</td>
       <td style="text-align:center;">${fLost}</td>
     </tr>`;
@@ -262,7 +269,6 @@ function buildFastList(hist) {
   else                               sorted = [...hist].sort((a, b) => new Date(b.startTime) - new Date(a.startTime));
 
   const cards = sorted.map(f => {
-    const { days, hours } = fmtDur(f.durationMs);
     const wLost  = change(f.startWeight, f.finalWeight, 'kg');
     const fLost  = change(startFat(f), endFat(f), 'kg', 2);
     const dEnd   = new Date(f.endTime);
@@ -278,7 +284,7 @@ function buildFastList(hist) {
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;text-align:center">
           <div><div style="font-size:.67rem;color:var(--text3)">Duration</div>
-               <div style="font-size:.86rem;color:var(--cyan);font-weight:600">${days > 0 ? days + 'd ' : ''}${hours}h</div></div>
+               <div style="font-size:.86rem;color:var(--cyan);font-weight:600">${durText(f)}</div></div>
           <div><div style="font-size:.67rem;color:var(--text3)">Weight ±</div>
                <div style="font-size:.86rem;font-weight:600">${wLost}</div></div>
           <div><div style="font-size:.67rem;color:var(--text3)">Mast ± (procjena)</div>
