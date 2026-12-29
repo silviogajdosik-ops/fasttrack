@@ -31,15 +31,17 @@ CLAUDE.md                ← this file, always auto-loaded
 | Key | Sadržaj |
 |-----|---------|
 | `ft_profile` | `{ name, age, gender, height }` |
-| `ft_state` | `{ startTime, startWeight, startBodyFat }` — null kad nije aktivan post |
+| `ft_state` | `{ startTime, startWeight, startBodyFat, startCheckinId }` — null kad nije aktivan post |
 | `ft_checkins` | `[{ datetime, weight, bodyFat, id, wb:{energy,hunger,clarity} }, ...]` |
 | `ft_done` | Last completed fast (backward compat) |
-| `ft_history` | `[{ id, startTime, endTime, durationMs, startWeight, startBodyFat, finalWeight, finalFat, checkins }, ...]` — SVE završene sesije |
+| `ft_history` | `[{ id, startTime, endTime, durationMs, startWeight, startBodyFat, finalWeight, finalFat, startCheckinId, checkins }, ...]` — SVE završene sesije |
 | `ft_quote` | `{ text, author, ts }` — online quote, cache 6h |
 | `ft_notif` | `{ enabled, checkinHour, milestones }` — notification settings |
 | `ft_lphase` | `number` — last notified phase ID |
 | `ft_badges` | `[{ id, earnedAt, fastStart }]` — lifetime, čuva sve sesije |
 | `ft_lbadge` | `number` — last checked hrs (za badge debounce) |
+
+**Pomaknut sat:** zapis s `original: { endTime, durationMs }` ima nepouzdano trajanje (`durationMs` 0). Početak i mjerenja nikad se ne prepisuju.
 
 **Migracija:** `init()` automatski migrira stari `ft_done` u `ft_history[0]` (one-time, v2.0+).
 
@@ -48,12 +50,13 @@ CLAUDE.md                ← this file, always auto-loaded
 ## Fasting Phases (PHASES array)
 | ID | Sati | Naziv |
 |----|------|-------|
-| 0 | 0–12h | Fuel Transition |
-| 1 | 12–24h | Ketosis Ignition |
-| 2 | 24–48h | Deep Ketosis |
-| 3 | 48–72h | Peak Autophagy |
-| 4 | 72–120h | Immune Regeneration |
-| 5 | 120h+ | Deep Metabolic Reset |
+| 0 | 0–12h | Rani post |
+| 1 | 12–24h | Prijelaz na masti |
+| 2 | 24–48h | Dulje od 24 sata (upozorenje) |
+| 3 | 48–120h | Dulje od 48 sati (liječnički nadzor) |
+| 4 | 120h+ | Dulje od 5 dana (javi se liječniku) |
+
+**Sigurnost (fasttrack3, od v3.3.0):** pravila su u `app/safety.js`. Nema nagrada, rekorda ni odbrojavanja za trajanje, broj postova ili gubitak težine. Završetak posta nikad ne traži mjerenje (`finalWeight`/`finalFat` smiju biti null). Bez tvrdnji o obnovi imuniteta ili autofagiji.
 
 ---
 
@@ -116,11 +119,12 @@ Token limit prekida razgovor bez upozorenja. Sljedeća sesija ne zna ništa.
 
 ### fasttrack3/ (AKTIVNA APP)
 **Grana:** `v2-fasttrack2` (isti branch, subfolder)
-**Zadnji commit:** `v3.0.0 — Initial modular architecture`
-**APP_VERSION:** `v3.0.0`
-**SW cache:** `ft3-v3.0`
+**APP_VERSION:** `v3.3.0`
+**SW cache:** `ft3-v3.3.0`, mijenja se zajedno s APP_VERSION, `data-version` u index.html i svim `?v=` oznakama. `app/update.js` ne pokreće aplikaciju ako se verzije ne podudaraju
 **Live URL:** `https://silviogajdosik-ops.github.io/fasttrack/fasttrack3/`
-**Struktura:** 12 ES modula, sw.js, css/style.css, index.html, manifest.json
+**Test:** `python3 tests/test_fasttrack3.py`
+**Mape:** kod je u `fasttrack3/app/`. `fasttrack3/js/` su samo mostovi za nadogradnju s v3.2.0, ne diraj ih i ne dodaji ondje kod
+**Struktura:** 15 ES modula u app/, sw.js, css/style.css, index.html, manifest.json
 
 ---
 
@@ -145,6 +149,7 @@ Token limit prekida razgovor bez upozorenja. Sljedeća sesija ne zna ništa.
 | v2.2.0-ft2 | fasttrack2: Feature 8 Phase cards (bullets) |
 | v2.3.0-ft2 | fasttrack2: Feature 2 Struggling Mode |
 | v2.4.0-ft2 | fasttrack2: Feature 3 Fast Journal |
+| v3.3.0 | Gumbi nakon otvaranja, sigurnosna upozorenja, točan izvještaj, sigurnosna kopija, rad bez interneta |
 
 ---
 
